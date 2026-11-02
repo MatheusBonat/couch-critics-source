@@ -2,6 +2,18 @@
 
 All notable changes to Couch Critics. The format follows [Keep a Changelog](https://keepachangelog.com), and the versions follow [semantic versioning](https://semver.org). The newest version comes first.
 
+## [2.6.8] - 2026-11-02
+
+### Changed
+- **One way of rating per series.** Each person rates a series in one way only: **the whole series**, **by season** or **by episode**. Rating by season sets your overall score automatically, as the average of your season scores (it updates when you add, change or remove a season score, and disappears when the last one is removed). The overall score then becomes read-only and says it is the season average. While you rate in one way, the other two are turned off, with a note saying what to remove first. Clearing is always allowed. The episode average still stays separate from the series score, as before
+- The startup log now writes to the app log that admins see only errors and one "ready" line (the full trace stays in the server output)
+
+### Fixed
+- Rating the same series in two ways at the same time (two clicks, two tabs) can no longer leave both ways saved
+
+### Notes
+- Ratings that already mixed two ways (made before this rule) are kept as they are; to add or change a rating of another way, remove the others first. Someone who already had season scores and no overall score gets the automatic overall score when the app updates
+
 ## [2.6.7] - 2026-10-29
 
 ### Changed

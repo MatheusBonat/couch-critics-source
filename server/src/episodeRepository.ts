@@ -78,6 +78,7 @@ function toRating(row: Omit<EpisodeRatingRow, "number">, reactions: Reaction[] =
     ratedAt: row.rated_at ?? 0,
     spoiler: row.spoiler === 1,
     reactions,
+    derived: false,
   };
 }
 
@@ -221,6 +222,23 @@ export class EpisodeRepository {
     await knex<SeasonRatingRow>(seasonRatingsTable).where({ title_id: titleId, season, user_id: userId }).del();
   }
 
+  // As notas de temporada de uma pessoa neste título (a média delas vira a nota geral calculada).
+  public async seasonScoresOf(titleId: number, userId: string): Promise<number[]> {
+    const rows = await knex<SeasonRatingRow>(seasonRatingsTable).where({ title_id: titleId, user_id: userId }).select("score");
+    return rows.map((row) => row.score);
+  }
+
+  // A pessoa avaliou algum episódio deste título?
+  public async hasEpisodeRatings(titleId: number, userId: string): Promise<boolean> {
+    return (await knex<EpisodeRatingRow>(episodeRatingsTable).where({ title_id: titleId, user_id: userId }).first()) !== undefined;
+  }
+
+  // Quem tem nota de temporada em cada título (para recalcular a nota geral calculada na inicialização).
+  public async seasonRaters(): Promise<{ titleId: number; userId: string }[]> {
+    const rows = (await knex.raw(`select distinct title_id, user_id from ${seasonRatingsTable}`)) as { title_id: number; user_id: string }[];
+    return rows.map((row) => ({ titleId: row.title_id, userId: row.user_id }));
+  }
+
   public async getEpisode(titleId: number, season: number, number: number): Promise<Episode | null> {
     const row = await knex<EpisodeRow>(episodesTable).where({ title_id: titleId, season, number }).first();
     if (!row) return null;
@@ -268,6 +286,21 @@ export async function episodeSummaries(titleIds?: number[]): Promise<Map<number,
   )) as { title_id: number; rated: number; avg: number }[];
 
   return new Map(rows.map((row) => [row.title_id, { avg: row.avg, rated: row.rated }]));
+}
+
+// Quem avaliou algum episódio, por título (só os IDs): o cliente usa para não oferecer a nota geral nem a de temporada
+// a quem já avalia por episódio.
+export async function episodeRatersOf(titleIds?: number[]): Promise<Map<number, string[]>> {
+  const where = titleIds && titleIds.length > 0 ? `where title_id in (${titleIds.map((id) => Number(id)).join(",")})` : "";
+  const rows = (await knex.raw(`select distinct title_id, user_id from ${episodeRatingsTable} ${where} order by title_id, user_id`)) as { title_id: number; user_id: string }[];
+
+  const byTitle = new Map<number, string[]>();
+  for (const row of rows) {
+    const list = byTitle.get(row.title_id) ?? [];
+    list.push(row.user_id);
+    byTitle.set(row.title_id, list);
+  }
+  return byTitle;
 }
 
 // Usada ao remover um título: leva junto temporadas, episódios e notas de episódios.

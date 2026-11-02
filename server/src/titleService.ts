@@ -760,12 +760,33 @@ export class TitleService extends TitleServiceBase {
     return { title };
   }
 
+  // Uma pessoa avalia um título de UM jeito só: a série inteira, por temporada ou por episódio. Pedidos da mesma pessoa no mesmo
+  // título andam um de cada vez, para a conferência e a gravação não se misturarem (dois cliques seguidos, duas abas).
+  private readonly ratingLocks = new Map<string, Promise<unknown>>();
+
+  private async withRatingLock<T>(titleId: number, userId: string, run: () => Promise<T>): Promise<T> {
+    const key = `${titleId}:${userId}`;
+    const next = (this.ratingLocks.get(key) ?? Promise.resolve()).catch(() => undefined).then(run);
+    this.ratingLocks.set(key, next);
+    try {
+      return await next;
+    } finally {
+      if (this.ratingLocks.get(key) === next) this.ratingLocks.delete(key);
+    }
+  }
+
   async rate(request: TitleRateRequest, client: Client): Promise<TitleRateResponse> {
     const { score, comment } = checkRating(request.score, request.tier, request.comment);
     const tier = request.tier;
 
     await requireTitle(request.titleId);
-    await titleRepository.setRating(request.titleId, client.userId, score, comment, tier, request.spoiler);
+    await this.withRatingLock(request.titleId, client.userId, async () => {
+      // A nota geral é para quem ainda não avaliou por temporada nem por episódio.
+      const state = await titleRepository.ratingState(request.titleId, client.userId);
+      if (state.seasons) fail(TitleError.RATING_BLOCKED_BY_SEASONS, "You rated this by season. Remove your season ratings first to rate the whole title.");
+      if (state.episodes) fail(TitleError.RATING_BLOCKED_BY_EPISODES, "You rated this by episode. Remove your episode ratings first to rate the whole title.");
+      await titleRepository.setRating(request.titleId, client.userId, score, comment, tier, request.spoiler);
+    });
 
     const title = await requireTitle(request.titleId);
     this.broadcastUpdated({ title }, "all", client);
@@ -774,8 +795,16 @@ export class TitleService extends TitleServiceBase {
 
   async clearRating(request: TitleClearRatingRequest, client: Client): Promise<TitleClearRatingResponse> {
     await requireTitle(request.titleId);
-    await titleRepository.clearRating(request.titleId, client.userId);
-    await reactionRepository.clearForRating(request.titleId, 0, 0, client.userId);
+    await this.withRatingLock(request.titleId, client.userId, async () => {
+      // A nota geral calculada (média das temporadas) só some quando as notas de temporada somem.
+      const state = await titleRepository.ratingState(request.titleId, client.userId);
+      if (state.derived) fail(TitleError.RATING_BLOCKED_BY_SEASONS, "This score is the average of your season ratings. Remove those to remove it.");
+
+      await titleRepository.clearRating(request.titleId, client.userId);
+      await reactionRepository.clearForRating(request.titleId, 0, 0, client.userId);
+      // Quem tinha as duas coisas (de antes da regra) ganha a nota calculada assim que a escrita à mão sai.
+      await titleRepository.syncDerived(request.titleId, client.userId);
+    });
 
     const title = await requireTitle(request.titleId);
     this.broadcastUpdated({ title }, "all", client);
@@ -891,8 +920,20 @@ export class TitleService extends TitleServiceBase {
       fail(TitleError.EPISODE_NOT_FOUND, "This episode does not exist.");
     }
 
-    if (request.number === 0) await episodeRepository.setSeasonRating(request.titleId, request.season, client.userId, score, comment, request.tier, request.spoiler);
-    else await episodeRepository.setRating(request.titleId, request.season, request.number, client.userId, score, comment, request.tier, request.spoiler);
+    await this.withRatingLock(request.titleId, client.userId, async () => {
+      const state = await titleRepository.ratingState(request.titleId, client.userId);
+      if (state.manual) fail(TitleError.RATING_BLOCKED_BY_GENERAL, "You rated this title as a whole. Remove your overall rating first to rate by season or episode.");
+
+      if (request.number === 0) {
+        if (state.episodes) fail(TitleError.RATING_BLOCKED_BY_EPISODES, "You rated this by episode. Remove your episode ratings first to rate by season.");
+        await episodeRepository.setSeasonRating(request.titleId, request.season, client.userId, score, comment, request.tier, request.spoiler);
+        // A nota geral da pessoa passa a ser a média das notas de temporada dela.
+        await titleRepository.syncDerived(request.titleId, client.userId);
+      } else {
+        if (state.seasons) fail(TitleError.RATING_BLOCKED_BY_SEASONS, "You rated this by season. Remove your season ratings first to rate by episode.");
+        await episodeRepository.setRating(request.titleId, request.season, request.number, client.userId, score, comment, request.tier, request.spoiler);
+      }
+    });
     return this.episodeChanged(request.titleId, request.season, request.number, client);
   }
 
@@ -901,9 +942,17 @@ export class TitleService extends TitleServiceBase {
       fail(TitleError.EPISODE_NOT_FOUND, "This episode does not exist.");
     }
 
-    if (request.number === 0) await episodeRepository.clearSeasonRating(request.titleId, request.season, client.userId);
-    else await episodeRepository.clearRating(request.titleId, request.season, request.number, client.userId);
-    await reactionRepository.clearForRating(request.titleId, request.season, request.number, client.userId);
+    await this.withRatingLock(request.titleId, client.userId, async () => {
+      if (request.number === 0) {
+        await episodeRepository.clearSeasonRating(request.titleId, request.season, client.userId);
+        await reactionRepository.clearForRating(request.titleId, request.season, request.number, client.userId);
+        // A média muda (ou, sem nenhuma nota de temporada, a nota geral calculada some).
+        await titleRepository.syncDerived(request.titleId, client.userId);
+      } else {
+        await episodeRepository.clearRating(request.titleId, request.season, request.number, client.userId);
+        await reactionRepository.clearForRating(request.titleId, request.season, request.number, client.userId);
+      }
+    });
     return this.episodeChanged(request.titleId, request.season, request.number, client);
   }
 
@@ -917,13 +966,14 @@ export class TitleService extends TitleServiceBase {
     return episodeRepository.seasonSummary(titleId, season);
   }
 
-  // Avisa todo mundo: o episódio mudou e a média de episódios da série também (nota de temporada não mexe na média de episódios).
+  // Avisa todo mundo: o episódio (ou a temporada) mudou e o título também: a média de episódios e, na nota de temporada, a nota
+  // geral calculada da pessoa.
   private async episodeChanged(titleId: number, season: number, number: number, client: Client) {
     const episode = (await this.episodeTarget(titleId, season, number))!;
     const title = await requireTitle(titleId);
 
     this.broadcastEpisodeUpdated({ titleId, episode }, "all", client);
-    if (number !== 0) this.broadcastUpdated({ title }, "all", client);
+    this.broadcastUpdated({ title }, "all", client);
     return { episode, title };
   }
 

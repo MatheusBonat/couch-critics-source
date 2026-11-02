@@ -50,6 +50,16 @@ export function findRating(title: Title, userId: string): Rating | undefined {
   return title.ratings.find((rating) => rating.userId === userId);
 }
 
+// Uma pessoa avalia um título de UM jeito só: a série inteira (nota geral à mão), por temporada (a nota geral vira a média das
+// temporadas, calculada pelo servidor) ou por episódio. "none" = ainda não avaliou de nenhum jeito.
+export type RatingMode = "none" | "general" | "seasons" | "episodes";
+
+export function ratingModeOf(title: Title, userId: string): RatingMode {
+  const mine = findRating(title, userId);
+  if (mine) return mine.derived ? "seasons" : "general";
+  return title.episodeRaters.includes(userId) ? "episodes" : "none";
+}
+
 export function hasRated(title: Title, userId: string): boolean {
   return title.ratings.some((rating) => rating.userId === userId);
 }

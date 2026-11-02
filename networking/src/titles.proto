@@ -58,6 +58,11 @@ enum TitleError {
   TITLE_ERROR_NIGHT_WRONG_STATE = 36;
   TITLE_ERROR_NIGHT_INVALID_OPTION = 37;
   TITLE_ERROR_NIGHT_INVALID_RSVP = 38;
+  // Uma pessoa avalia uma série de UM jeito só: a série inteira, por temporada ou por episódio. Cada código diz o que já existe
+  // e está impedindo a nota nova (o cliente explica o que remover antes).
+  TITLE_ERROR_RATING_BLOCKED_BY_GENERAL = 39;
+  TITLE_ERROR_RATING_BLOCKED_BY_SEASONS = 40;
+  TITLE_ERROR_RATING_BLOCKED_BY_EPISODES = 41;
 }
 
 // Nota normal: score de 0 a 10, de meio em meio ponto.
@@ -97,6 +102,9 @@ message Rating {
   // O comentário tem spoiler e fica escondido até alguém clicar.
   bool spoiler = 6;
   repeated Reaction reactions = 7;
+  // Nota geral calculada pelo servidor: a média das notas de temporada da pessoa. Não dá para editar nem apagar; some quando
+  // a última nota de temporada some.
+  bool derived = 8;
 }
 
 message Title {
@@ -134,6 +142,9 @@ message Title {
   // Franquia (série de filmes ou de jogos, como "Harry Potter"): vem do TMDB ou do IGDB quando eles têm, e quem adicionou o
   // título (ou um admin) pode escrever ou trocar. Vazio = sem franquia.
   string franchise = 25;
+  // Quem avaliou este título por episódio (só os IDs): o cliente precisa saber disso para não oferecer a nota geral nem a de
+  // temporada a quem já avalia por episódio.
+  repeated string episode_raters = 26;
 }
 
 message TitleCreateRequest {

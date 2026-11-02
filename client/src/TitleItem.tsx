@@ -13,7 +13,7 @@ import { WatchControls } from "./WatchControls";
 import { useI18n } from "./i18n";
 import { Avatar, displayName } from "./profiles";
 import { formatWhen } from "./nights";
-import { average, errorMessage, findRating, formatScore, kinds, posterPathOf, ratingLabel, ratingRank, titleName, watchStatusOf } from "./lib";
+import { average, errorMessage, findRating, formatScore, kinds, posterPathOf, ratingLabel, ratingModeOf, ratingRank, titleName, watchStatusOf } from "./lib";
 
 interface Props {
   title: Title;
@@ -48,6 +48,7 @@ export function TitleItem({ title, me, isAdmin, open, profiles, onToggle, onChan
   const name = titleName(title, lang);
   const imdb = title.imdbRating > 0 ? formatScore(title.imdbRating, t.locale) : null;
   const mine = findRating(title, me);
+  const mode = ratingModeOf(title, me);
   const votes = [...title.ratings].sort((a, b) => ratingRank(b) - ratingRank(a));
   const bodyId = `title-body-${title.id}`;
   const creator = title.createdBy === me ? t.you : displayName(profiles, title.createdBy, t.member);
@@ -166,7 +167,7 @@ export function TitleItem({ title, me, isAdmin, open, profiles, onToggle, onChan
         <span className="title-side">
           <span>{title.ratings.length === 0 ? t.noRatings : t.ratingCount(title.ratings.length)}</span>
           <span className={mine ? "mine" : "mine mine-empty"}>
-            {mine ? t.yourRatingValue(ratingLabel(mine, t)) : t.rate}
+            {mine ? t.yourRatingValue(ratingLabel(mine, t)) : mode === "episodes" ? t.ratingMode.episodesShort : t.rate}
           </span>
           {hasEpisodes && title.episodesRated > 0 && (
             <span className="episodes-summary">{t.episodes.summary(formatScore(title.episodesAvg, t.locale))}</span>
@@ -187,13 +188,25 @@ export function TitleItem({ title, me, isAdmin, open, profiles, onToggle, onChan
 
           {showWatch && <WatchControls title={title} me={me} profiles={profiles} onChanged={onChanged} onError={onError} />}
 
-          <RatingEditor
-            key={mine ? `${mine.score}-${mine.tier}-${mine.comment}-${mine.spoiler}` : "new"}
-            title={title}
-            mine={mine}
-            onSaved={onChanged}
-            onError={onError}
-          />
+          {mode === "seasons" && mine ? (
+            // A nota geral de quem avalia por temporada é a média delas: só leitura.
+            <div className="rating-note">
+              <p className="rating-note-value">{t.yourRatingValue(ratingLabel(mine, t))}</p>
+              <p className="muted">{t.ratingMode.derivedNote}</p>
+            </div>
+          ) : mode === "episodes" ? (
+            <div className="rating-note">
+              <p className="muted">{t.ratingMode.episodesNote}</p>
+            </div>
+          ) : (
+            <RatingEditor
+              key={mine ? `${mine.score}-${mine.tier}-${mine.comment}-${mine.spoiler}` : "new"}
+              title={title}
+              mine={mine}
+              onSaved={onChanged}
+              onError={onError}
+            />
+          )}
 
           {hasEpisodes && (
             <EpisodesPanel title={title} me={me} isAdmin={isAdmin} profiles={profiles} onTitleChanged={onChanged} onError={onError} />

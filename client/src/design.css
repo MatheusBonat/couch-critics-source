@@ -1237,3 +1237,32 @@ select.input {
     grid-row: auto;
   }
 }
+
+/* ---------- um jeito só de avaliar ---------- */
+/* No título: a nota geral calculada (média das temporadas) e o aviso de quem avalia por episódio. */
+.rating-note {
+  margin: 12px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--nt-hairline);
+  border-left: 3px solid var(--nt-accent-line);
+  border-radius: 10px;
+  background: var(--nt-surface);
+}
+
+.rating-note p {
+  margin: 0;
+}
+
+.rating-note p + p {
+  margin-top: 4px;
+}
+
+.rating-note-value {
+  font-weight: 600;
+}
+
+.rating-mode-hint,
+.rating-blocked {
+  margin: 0 0 8px;
+  font-size: 13px;
+}

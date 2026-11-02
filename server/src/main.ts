@@ -50,7 +50,7 @@ async function onStarting(state: RootAppStartState) {
   trace("serviços registrados (títulos, noites, capas)");
 
   nightService.startSweeper();
-  trace("onStarting: terminou, o servidor está pronto");
+  trace("onStarting: terminou, o servidor está pronto", true);
 }
 
 // O Root desliga o app de propósito ("Hub is disconnecting" ou SIGTERM, quando troca a máquina ou reinicia o

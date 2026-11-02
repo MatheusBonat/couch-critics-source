@@ -5,7 +5,7 @@ import { titleServiceClient, TitleServiceClientEvent } from "@notas-app/gen-clie
 import { RatingForm } from "./RatingEditor";
 import { VoteList } from "./VoteList";
 import { useI18n } from "./i18n";
-import { averageOf, episodeName, episodeOutsideRating, errorMessage, formatAirDate, formatScore, ratingLabel } from "./lib";
+import { averageOf, episodeName, episodeOutsideRating, errorMessage, formatAirDate, formatScore, ratingLabel, ratingModeOf } from "./lib";
 
 interface Props {
   title: Title;
@@ -47,6 +47,9 @@ export function EpisodesPanel({ title, me, isAdmin, profiles, onTitleChanged, on
   const [openEpisode, setOpenEpisode] = useState<string | null>(null);
   // Anime tem uma lista só, sem temporadas: o episódio aparece como "E5" e, sem nome na fonte, como "Episódio 5".
   const isAnime = title.kind === TitleKind.ANIME;
+  // Um jeito só de avaliar: quem deu nota geral não avalia temporada nem episódio; quem avalia por temporada não avalia episódio
+  // (nem nota geral à mão); quem avalia por episódio não avalia temporada.
+  const mode = ratingModeOf(title, me);
 
   const [loadingMore, setLoadingMore] = useState(false);
 
@@ -152,6 +155,18 @@ export function EpisodesPanel({ title, me, isAdmin, profiles, onTitleChanged, on
     const outside = isSeason ? null : episodeOutsideRating(episode);
     const aired = isSeason ? "" : formatAirDate(episode.airDate, t.locale);
     const bodyId = `${id}-${key.replace(":", "-")}`;
+    // O que está impedindo a nota nova nesta linha (o texto explica o que remover antes).
+    const blockedMessage = isSeason
+      ? mode === "general"
+        ? t.ratingMode.generalBlocksSeason
+        : mode === "episodes"
+          ? t.ratingMode.episodesBlockSeason
+          : null
+      : mode === "general"
+        ? t.ratingMode.generalBlocksEpisode
+        : mode === "seasons"
+          ? t.ratingMode.seasonsBlockEpisode
+          : null;
 
     return (
       <li key={key} className={isSeason ? "episode season-row" : "episode"}>
@@ -180,7 +195,7 @@ export function EpisodesPanel({ title, me, isAdmin, profiles, onTitleChanged, on
 
           <span className="episode-side">
             <span className="episode-avg">{avg === null ? t.noRatings : `${formatScore(avg, t.locale)}, ${t.ratingCount(episode.ratings.length)}`}</span>
-            <span className={mine ? "mine" : "mine mine-empty"}>{mine ? t.yourRatingValue(ratingLabel(mine, t)) : t.rate}</span>
+            {(mine || !blockedMessage) && <span className={mine ? "mine" : "mine mine-empty"}>{mine ? t.yourRatingValue(ratingLabel(mine, t)) : t.rate}</span>}
           </span>
         </button>
 
@@ -198,30 +213,39 @@ export function EpisodesPanel({ title, me, isAdmin, profiles, onTitleChanged, on
               />
             )}
 
-            <RatingForm
-              key={mine ? `${mine.score}-${mine.tier}-${mine.comment}-${mine.spoiler}` : "new"}
-              mine={mine}
-              onError={onError}
-              save={async (input) => {
-                const response = await titleServiceClient.rateEpisode({
-                  titleId: title.id,
-                  season: episode.season,
-                  number: episode.number,
-                  ...input,
-                });
-                if (response.episode) replaceEpisode(response.episode);
-                if (response.title) onTitleChanged(response.title);
-              }}
-              clear={async () => {
-                const response = await titleServiceClient.clearEpisodeRating({
-                  titleId: title.id,
-                  season: episode.season,
-                  number: episode.number,
-                });
-                if (response.episode) replaceEpisode(response.episode);
-                if (response.title) onTitleChanged(response.title);
-              }}
-            />
+            {blockedMessage && !mine ? (
+              <p className="muted rating-blocked" role="note">
+                {blockedMessage}
+              </p>
+            ) : (
+              <>
+                {blockedMessage && <p className="muted rating-blocked" role="note">{blockedMessage}</p>}
+                <RatingForm
+                  key={mine ? `${mine.score}-${mine.tier}-${mine.comment}-${mine.spoiler}` : "new"}
+                  mine={mine}
+                  onError={onError}
+                  save={async (input) => {
+                    const response = await titleServiceClient.rateEpisode({
+                      titleId: title.id,
+                      season: episode.season,
+                      number: episode.number,
+                      ...input,
+                    });
+                    if (response.episode) replaceEpisode(response.episode);
+                    if (response.title) onTitleChanged(response.title);
+                  }}
+                  clear={async () => {
+                    const response = await titleServiceClient.clearEpisodeRating({
+                      titleId: title.id,
+                      season: episode.season,
+                      number: episode.number,
+                    });
+                    if (response.episode) replaceEpisode(response.episode);
+                    if (response.title) onTitleChanged(response.title);
+                  }}
+                />
+              </>
+            )}
           </div>
         )}
       </li>
@@ -250,6 +274,13 @@ export function EpisodesPanel({ title, me, isAdmin, profiles, onTitleChanged, on
       </div>
 
       {title.episodesRated > 0 && <p className="muted">{t.episodes.average(formatScore(title.episodesAvg, t.locale), title.episodesRated)}</p>}
+
+      {/* Quem avalia por episódio já vê o aviso no começo do título; os outros dois jeitos explicam aqui o que fica desativado. */}
+      {(mode === "general" || (mode === "seasons" && !isAnime)) && (
+        <p className="muted rating-mode-hint" role="note">
+          {mode === "general" ? (isAnime ? t.ratingMode.hintGeneralAnime : t.ratingMode.hintGeneral) : t.ratingMode.hintSeasons}
+        </p>
+      )}
 
       {data && data.seasons.length > (isAnime ? 1 : 0) && (
         <div className="field season-field">

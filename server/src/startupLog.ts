@@ -1,9 +1,10 @@
 import { CommunityAppLogType, rootServer } from "@rootsdk/server-app";
 
 // Rastro da inicialização do servidor, para saber até onde ele chega quando o app fica indisponível.
-// Cada linha vai para a saída do servidor (console) e para o log do app dentro do Root (quem tem "Manage Apps" vê).
-// As linhas são gravadas em ordem e sem esperar: gravar o log nunca pode travar nem derrubar o servidor.
-export const buildLabel = "2.6.7 (log de inicialização)";
+// Cada linha vai para a saída do servidor (console). Só os erros e a linha "pronto" vão também para o log do app dentro do Root
+// (quem tem "Manage Apps" vê), para não encher esse log. As linhas são gravadas em ordem e sem esperar: gravar o log nunca
+// pode travar nem derrubar o servidor.
+export const buildLabel = "2.6.8";
 
 let chain: Promise<unknown> = Promise.resolve();
 
@@ -21,11 +22,11 @@ function write(type: CommunityAppLogType, message: string): void {
     });
 }
 
-export function trace(message: string): void {
+export function trace(message: string, toAdminLog = false): void {
   const line = `[Couch Critics ${buildLabel}] ${message}`;
   try {
     console.log(line);
-    write(level("Info", 1), line);
+    if (toAdminLog) write(level("Info", 1), line);
   } catch {
     // Nunca derruba o servidor.
   }

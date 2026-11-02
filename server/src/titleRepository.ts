@@ -1,7 +1,7 @@
 import type { Knex } from "knex";
 import { Rating, RatingTier, Reaction, Title, TitleKind, WatchEntry } from "@notas-app/gen-shared";
 import { ensureColumn, knex } from "./db";
-import { deleteEpisodesOf, episodeSummaries, initializeEpisodes } from "./episodeRepository";
+import { deleteEpisodesOf, episodeRatersOf, episodeRepository, episodeSummaries, initializeEpisodes } from "./episodeRepository";
 import { initializeReactions, reactionRepository } from "./reactionRepository";
 import { initializeWatch, watchRepository } from "./watchRepository";
 
@@ -40,6 +40,8 @@ interface RatingRow {
   tier: number;
   rated_at: number;
   spoiler: number;
+  // 0 = nota geral escrita pela pessoa; 1 = calculada (média das notas de temporada dela); 2 reservado (média dos episódios).
+  derived: number;
 }
 
 const titlesTable = "titles";
@@ -64,6 +66,7 @@ function toRating(row: RatingRow, reactions: Reaction[] = []): Rating {
     ratedAt: row.rated_at ?? 0,
     spoiler: row.spoiler === 1,
     reactions,
+    derived: row.derived === 1,
   };
 }
 
@@ -73,6 +76,7 @@ function toTitle(
   episodes?: { avg: number; rated: number },
   reactions?: Map<string, Reaction[]>,
   statuses: WatchEntry[] = [],
+  episodeRaters: string[] = [],
 ): Title {
   return {
     id: row.id,
@@ -100,6 +104,7 @@ function toTitle(
     franchise: row.franchise ?? "",
     statuses,
     creator: row.creator ?? "",
+    episodeRaters,
   };
 }
 
@@ -144,9 +149,10 @@ export class TitleRepository {
     }
 
     const episodes = await episodeSummaries();
+    const raters = await episodeRatersOf();
     const reactions = await reactionRepository.forTitles();
     const statuses = await watchRepository.forTitles();
-    return titleRows.map((row) => toTitle(row, ratingsByTitle.get(row.id) ?? [], episodes.get(row.id), reactions, statuses.get(row.id)));
+    return titleRows.map((row) => toTitle(row, ratingsByTitle.get(row.id) ?? [], episodes.get(row.id), reactions, statuses.get(row.id), raters.get(row.id)));
   }
 
   // Uma página da lista, do título mais novo para o mais antigo. beforeId = 0 começa pelo mais novo; senão vem só o
@@ -168,9 +174,10 @@ export class TitleRepository {
     }
 
     const episodes = await episodeSummaries(ids);
+    const raters = await episodeRatersOf(ids);
     const reactions = await reactionRepository.forTitles(ids);
     const statuses = await watchRepository.forTitles(ids);
-    return titleRows.map((row) => toTitle(row, ratingsByTitle.get(row.id) ?? [], episodes.get(row.id), reactions, statuses.get(row.id)));
+    return titleRows.map((row) => toTitle(row, ratingsByTitle.get(row.id) ?? [], episodes.get(row.id), reactions, statuses.get(row.id), raters.get(row.id)));
   }
 
   public async get(id: number): Promise<Title | null> {
@@ -179,9 +186,10 @@ export class TitleRepository {
 
     const ratingRows = await knex<RatingRow>(ratingsTable).where({ title_id: id });
     const episodes = await episodeSummaries([id]);
+    const raters = await episodeRatersOf([id]);
     const reactions = await reactionRepository.forTitles([id]);
     const statuses = await watchRepository.forTitles([id]);
-    return toTitle(row, ratingRows, episodes.get(id), reactions, statuses.get(id));
+    return toTitle(row, ratingRows, episodes.get(id), reactions, statuses.get(id), raters.get(id));
   }
 
   public async findByExternal(kind: TitleKind, externalId: string): Promise<Title | null> {
@@ -285,13 +293,55 @@ export class TitleRepository {
     spoiler = false,
   ): Promise<void> {
     await knex<RatingRow>(ratingsTable)
-      .insert({ title_id: titleId, user_id: userId, score, comment, tier, rated_at: Date.now(), spoiler: spoiler && comment !== "" ? 1 : 0 })
+      .insert({ title_id: titleId, user_id: userId, score, comment, tier, rated_at: Date.now(), spoiler: spoiler && comment !== "" ? 1 : 0, derived: 0 })
       .onConflict(["title_id", "user_id"])
       .merge();
   }
 
   public async clearRating(titleId: number, userId: string): Promise<void> {
     await knex<RatingRow>(ratingsTable).where({ title_id: titleId, user_id: userId }).del();
+  }
+
+  // Uma pessoa avalia a série de UM jeito só. O que já existe dela neste título: nota geral escrita à mão, notas de temporada
+  // e/ou notas de episódio. (A nota geral calculada pela média das temporadas não conta como "à mão".)
+  public async ratingState(titleId: number, userId: string): Promise<{ manual: boolean; derived: boolean; seasons: boolean; episodes: boolean }> {
+    const overall = await knex<RatingRow>(ratingsTable).where({ title_id: titleId, user_id: userId }).first();
+    return {
+      manual: overall !== undefined && overall.derived !== 1,
+      derived: overall !== undefined && overall.derived === 1,
+      seasons: (await episodeRepository.seasonScoresOf(titleId, userId)).length > 0,
+      episodes: await episodeRepository.hasEpisodeRatings(titleId, userId),
+    };
+  }
+
+  // Mantém a nota geral calculada em dia: a média das notas de temporada da pessoa. Não mexe numa nota geral escrita à mão
+  // (bancos de antes da regra "um jeito só" podem ter as duas) e some com a calculada quando a última nota de temporada some.
+  public async syncDerived(titleId: number, userId: string): Promise<void> {
+    const overall = await knex<RatingRow>(ratingsTable).where({ title_id: titleId, user_id: userId }).first();
+    if (overall && overall.derived !== 1) return;
+
+    const scores = await episodeRepository.seasonScoresOf(titleId, userId);
+    if (scores.length === 0) {
+      if (overall) {
+        await knex<RatingRow>(ratingsTable).where({ title_id: titleId, user_id: userId }).del();
+        await reactionRepository.clearForRating(titleId, 0, 0, userId);
+      }
+      return;
+    }
+
+    const mean = Math.round((scores.reduce((total, score) => total + score, 0) / scores.length) * 100) / 100;
+    // Já está certa (é o caso a cada inicialização): não mexe, para a data da nota não virar a data da inicialização.
+    if (overall && Math.abs(overall.score - mean) < 1e-9) return;
+
+    await knex<RatingRow>(ratingsTable)
+      .insert({ title_id: titleId, user_id: userId, score: mean, comment: "", tier: 0, rated_at: Date.now(), spoiler: 0, derived: 1 })
+      .onConflict(["title_id", "user_id"])
+      .merge();
+  }
+
+  // Na inicialização: quem já tem nota de temporada (da 2.6) e nenhuma nota geral ganha a nota geral calculada.
+  public async syncAllDerived(): Promise<void> {
+    for (const { titleId, userId } of await episodeRepository.seasonRaters()) await this.syncDerived(titleId, userId);
   }
 
   // Só o nome e o ano: o resto do título não muda.
@@ -441,9 +491,13 @@ export async function initializeDatabase(): Promise<void> {
     await knex(titlesTable).whereIn("source", ["tmdb", "igdb"]).whereIn("kind", [1, 3]).update({ details_checked_at: 0 });
   }
 
+  // Versão 2.6.7: a nota geral calculada (média das temporadas) é marcada na própria linha da nota.
+  await ensureColumn(ratingsTable, "derived", (table) => table.integer("derived").notNullable().defaultTo(0));
+
   await initializeEpisodes();
   await initializeReactions();
   await initializeWatch();
+  await titleRepository.syncAllDerived();
 }
 
 export const titleRepository = new TitleRepository();
