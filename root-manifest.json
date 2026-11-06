@@ -1,6 +1,6 @@
 {
   "id": "ADHNuFPEiQmHeHwPplhEyQ",
-  "version": "2.6.8",
+  "version": "2.7.0",
   "package": {
     "client": {
       "deploy": "client/dist"

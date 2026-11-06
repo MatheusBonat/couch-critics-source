@@ -1,6 +1,6 @@
 import { KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { rootClient } from "@rootsdk/client-app";
-import { nightServiceClient, NightServiceClientEvent, titleServiceClient, TitleServiceClientEvent } from "@notas-app/gen-client";
+import { backupServiceClient, BackupServiceClientEvent, nightServiceClient, NightServiceClientEvent, titleServiceClient, TitleServiceClientEvent } from "@notas-app/gen-client";
 import { KeyStatus, Night, NightDeletedEvent, NightUpdatedEvent, Title, TitleCreatedEvent, TitleDeletedEvent, TitleKind, TitleUpdatedEvent, WatchStatus } from "@notas-app/gen-shared";
 import { AboutPanel } from "./AboutPanel";
 import { AddTitle } from "./AddTitle";
@@ -226,6 +226,11 @@ const App = () => {
     };
 
     const onSettingsChanged = () => loadSettings();
+    // Um admin restaurou o backup: tudo o que a tela mostra mudou de uma vez.
+    const onRestored = () => {
+      load();
+      loadNights();
+    };
 
     const onNightUpdated = (event: NightUpdatedEvent) => {
       const night = event.night;
@@ -242,6 +247,7 @@ const App = () => {
     nightServiceClient.on(NightServiceClientEvent.Deleted, onNightDeleted);
     titleServiceClient.on(TitleServiceClientEvent.Created, onCreated);
     titleServiceClient.on(TitleServiceClientEvent.SettingsChanged, onSettingsChanged);
+    backupServiceClient.on(BackupServiceClientEvent.Restored, onRestored);
     titleServiceClient.on(TitleServiceClientEvent.Updated, onUpdated);
     titleServiceClient.on(TitleServiceClientEvent.Deleted, onDeleted);
 
@@ -250,6 +256,7 @@ const App = () => {
       nightServiceClient.off(NightServiceClientEvent.Deleted, onNightDeleted);
       titleServiceClient.off(TitleServiceClientEvent.Created, onCreated);
       titleServiceClient.off(TitleServiceClientEvent.SettingsChanged, onSettingsChanged);
+      backupServiceClient.off(BackupServiceClientEvent.Restored, onRestored);
       titleServiceClient.off(TitleServiceClientEvent.Updated, onUpdated);
       titleServiceClient.off(TitleServiceClientEvent.Deleted, onDeleted);
     };

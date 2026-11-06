@@ -203,7 +203,7 @@ Every detail is in [docs/features.md](docs/features.md).
 
 ## 🆕 What's new
 
-**2.3.0**: a new look, and every button takes you where it says (open panels close when you go to another category or view). **2.2.1**: covers show up inside Root, the **Songs** category, and the night is now **Party Night**. **2.2.0**: the **To watch / play** list and **Party Night**, to decide together what to watch or play. **2.0.1**: the title list is paged, so it keeps working with hundreds of titles. **2.0.0**: books, anime and songs, and import from a spreadsheet.
+**2.7.0**: an optional **daily backup to a private GitHub repository**, with restore ([guide](docs/backup.en.md)). **2.3.0**: a new look, and every button takes you where it says (open panels close when you go to another category or view). **2.2.1**: covers show up inside Root, the **Songs** category, and the night is now **Party Night**. **2.2.0**: the **To watch / play** list and **Party Night**, to decide together what to watch or play. **2.0.1**: the title list is paged, so it keeps working with hundreds of titles. **2.0.0**: books, anime and songs, and import from a spreadsheet.
 
 See the [CHANGELOG](CHANGELOG.md) and the [releases](https://github.com/MatheusBonat/couch-critics-source/releases). Click **Watch → Custom → Releases** on this page to be told about each new version.
 

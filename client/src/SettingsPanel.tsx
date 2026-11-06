@@ -5,6 +5,7 @@ import { titleServiceClient } from "@notas-app/gen-client";
 import { useI18n } from "./i18n";
 import { errorMessage } from "./lib";
 import { CoverCheck } from "./CoverCheck";
+import { BackupPanel } from "./BackupPanel";
 
 export interface SettingsView {
   isAdmin: boolean;
@@ -300,6 +301,8 @@ export function SettingsPanel({ settings, onChanged, onClose, coverSample }: Pro
       />
 
       <Categories enabled={settings.enabledKinds} save={saveKinds} />
+
+      {settings.isAdmin && <BackupPanel />}
 
       <p className="muted">{t.settings.keepSecret}</p>
 

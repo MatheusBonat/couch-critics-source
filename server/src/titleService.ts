@@ -53,6 +53,7 @@ import { warnAdmins } from "./communityLog";
 import { trace } from "./startupLog";
 import { enabledKinds, optionalKinds } from "./kinds";
 import { nightService } from "./nightService";
+import { backupService } from "./backupService";
 import { rememberCovers } from "./coverAccess";
 import { ProviderError, ProviderErrorCode } from "./providers/http";
 import { Lang, TmdbKind, mergeSearchResults, tmdbCheck, tmdbDetails, tmdbSearch, tmdbSeasonEpisodes, tmdbSeasons } from "./providers/tmdb";
@@ -291,6 +292,8 @@ export class TitleService extends TitleServiceBase {
   // A lista vai em páginas, do título mais novo para o mais antigo: o Root recusa mensagens com mais de 256 KiB
   // (medido na mensagem serializada), e uma comunidade com algumas centenas de títulos passaria disso.
   async list(request: TitleListRequest, _client: Client): Promise<TitleListResponse> {
+    // Quando alguém usa o app, o backup diário confere se já está na hora (o relógio do servidor pode ter parado).
+    if (!request.beforeId) backupService.nudge();
     const rows = await titleRepository.listPage(request.beforeId ?? 0, tuning.listPageTitles + 1);
 
     const titles: Title[] = [];

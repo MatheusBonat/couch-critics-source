@@ -2,6 +2,20 @@
 
 All notable changes to Couch Critics. The format follows [Keep a Changelog](https://keepachangelog.com), and the versions follow [semantic versioning](https://semver.org). The newest version comes first.
 
+## [2.7.0] - 2026-11-05
+
+### Added
+- **Daily backup to GitHub (optional, off by default).** An admin picks a **private** GitHub repository they own and pastes a fine-grained token that can only reach that repository (Contents: Read and write). Once a day the server saves everything the community rated (titles, scores, comments, reactions, seasons and episodes, watch statuses, Party Nights) to `backups/<community id>.json`, one record per line. The file is only updated when something changed. API keys, the token itself, the list of admins and the covers are never in the file, and the file carries no date or version, so an unchanged community produces an identical file. The app refuses to back up to a public repository (checked on every run), never follows redirects, and only talks to `api.github.com`. Settings shows the state (on, waiting, needs attention), the time of the last backup and, when something is wrong, what happened and what to do; it warns when no backup has worked for 36 hours. **Back up now** runs one on demand
+- **Restore from backup.** When the app is completely empty (for example after being reinstalled), an admin can fill it from the backup in the repository, in one step that is all or nothing. Restoring on top of existing data is refused. The file is checked before anything is written
+- Guides: [docs/backup.en.md](docs/backup.en.md) and [docs/backup.pt.md](docs/backup.pt.md); the privacy policy now describes the optional backup
+
+### Fixed
+- The English messages for "you already rate this series in another way" were missing, so English users saw a generic error instead
+
+### Notes
+- The backup is a safety copy, not a sync: it is a second copy kept by the admin. Git keeps every version, so deleting something in the app does not delete it from older versions in the repository (the guide explains how to erase them)
+- A backup never replaces a good copy with much less data. With an empty app nothing is sent. When the data is less than half of the copy in the repository (and that copy is at least 10 KB) the copy is kept, Settings explains why, and only an admin can confirm **Replace the backup anyway**; the daily backup never does it on its own. So if the data is ever lost, the repository keeps the last good copy
+
 ## [2.6.8] - 2026-11-02
 
 ### Changed

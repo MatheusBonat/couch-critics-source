@@ -1,3 +1,4 @@
+import type { Knex } from "knex";
 import { knex } from "./db";
 
 const settingsTable = "settings";
@@ -11,10 +12,18 @@ export const settingKeys = {
   claimedAdmin: "claimed_admin",
   // Categorias opcionais ligadas pelo admin (livros, animes, músicas), como "4,5".
   enabledKinds: "enabled_kinds",
+  // Backup para o GitHub (versão 2.7.0): o repositório, o token e o resultado das últimas tentativas.
+  backupRepo: "backup_repo",
+  backupToken: "backup_token",
+  backupLastOkAt: "backup_last_ok_at",
+  backupLastAttemptAt: "backup_last_attempt_at",
+  backupLastChangedAt: "backup_last_changed_at",
+  backupLastProblem: "backup_last_problem",
+  backupLastBytes: "backup_last_bytes",
 } as const;
 
-export async function getSetting(key: string): Promise<string | null> {
-  const row = await knex<{ key: string; value: string }>(settingsTable).where({ key }).first();
+export async function getSetting(key: string, db: Knex | Knex.Transaction = knex): Promise<string | null> {
+  const row = await db<{ key: string; value: string }>(settingsTable).where({ key }).first();
   return row ? row.value : null;
 }
 

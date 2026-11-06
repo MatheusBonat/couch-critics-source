@@ -1,6 +1,6 @@
 # Couch Critics: Privacy Policy
 
-Last updated: October 13, 2026
+Last updated: November 5, 2026
 
 Couch Critics is a free, independent Root App that lets the members of a community rate movies, series, games, books, anime and songs, and plan movie or game nights together. Português logo abaixo.
 
@@ -12,13 +12,14 @@ Couch Critics stores, in the database of the community where it is installed (ho
 - who added each title, and the "want to watch / watching / watched" status each member sets;
 - the nights that members plan: name, date and time, the title options, each member's vote and each member's attendance answer (going, maybe or not going);
 - a copy of the cover images of the titles, downloaded from the services below (it holds no personal data);
-- the data-source keys that the community's admins paste in the app's Settings (TMDB, OMDb and IGDB/Twitch). Once saved, the keys are never shown again.
+- the data-source keys that the community's admins paste in the app's Settings (TMDB, OMDb and IGDB/Twitch). Once saved, the keys are never shown again;
+- only if an admin turns on the optional backup: the name of the GitHub repository and the GitHub access token that the admin pastes in the app's Settings. The token is never shown again.
 
 Scores, comments, reactions, watch status, votes and attendance answers are visible to every member of that community. Votes in a night are public: everyone can see who voted for what.
 
 ## Who can see it
 
-Only the community where the app is installed, and the Root platform that hosts it. The developer of the app does not receive, collect or have access to a community's data.
+Only the community where the app is installed, and the Root platform that hosts it. The developer of the app does not receive, collect or have access to a community's data. If a community admin turns on the optional backup, a copy of the data is also stored in the GitHub repository that admin chose (see below).
 
 ## Third-party services
 
@@ -27,6 +28,12 @@ To search for titles, the app's server sends the search text and title IDs to TM
 When a member imports a spreadsheet of ratings, the file is read on that member's own device; only the ratings the member confirms are sent to the app.
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
+
+## Optional backup to GitHub
+
+The backup is off by default. If a community admin turns it on in the Settings, then once a day the app's server sends a copy of the community's data to a **private** GitHub repository that the admin owns, using a GitHub token the admin created. The copy has the titles, scores, comments, reactions, watch statuses, nights, votes and answers, together with the members' Root user IDs. It does not include the data-source keys, the GitHub token, the list of admins or the covers. The app refuses to back up to a public repository.
+
+The copy goes straight from the app's server to GitHub: the developer of the app does not receive it. GitHub (a service of GitHub, Inc., in the United States) has its own privacy policy, and the admin is responsible for who has access to the repository. GitHub keeps earlier versions of the file in the repository's history, so something deleted in the app stays in older versions of the backup until the admin deletes the repository or rewrites its history. An admin can turn the backup off at any time in the Settings, which deletes the saved repository address and token from the app. An admin can also restore the backup, but only into an app that has no data.
 
 ## Notifications
 
@@ -38,7 +45,7 @@ No advertising, no analytics and no tracking. It does not sell or share data, an
 
 ## Deleting data
 
-A title and its scores are deleted when the person who added it, or an app admin, removes it. A member can remove their own scores and comments at any time. To ask for a correction or deletion that the app does not allow, message MalphasW on Root. When a community uninstalls the app, the app stops having access to that community's data. The data is stored by Root, and what happens to it after that is governed by Root's own terms and policies.
+A title and its scores are deleted when the person who added it, or an app admin, removes it. A member can remove their own scores and comments at any time. To ask for a correction or deletion that the app does not allow, message MalphasW on Root. When a community uninstalls the app, the app stops having access to that community's data. The data is stored by Root, and what happens to it after that is governed by Root's own terms and policies. Copies in a backup repository chosen by an admin (see Optional backup to GitHub) are not deleted automatically: ask the community admin.
 
 ## Changes
 
@@ -52,7 +59,7 @@ Root user: MalphasW (send a message on Root).
 
 # Couch Critics: Política de Privacidade
 
-Última atualização: 13 de outubro de 2026
+Última atualização: 5 de novembro de 2026
 
 O Couch Critics é um app gratuito e independente do Root em que os membros de uma comunidade dão nota a filmes, séries, jogos, livros, animes e músicas e combinam juntos noites de filme ou jogo.
 
@@ -64,13 +71,14 @@ O Couch Critics guarda, no banco de dados da comunidade onde está instalado (ho
 - quem adicionou cada título e o estado "quero ver / vendo / já vi" que cada membro marca;
 - as noites que os membros combinam: nome, data e hora, as opções de título, o voto de cada membro e a resposta de presença de cada membro (vou, talvez ou não vou);
 - uma cópia das capas dos títulos, baixadas dos serviços abaixo (não contém dados pessoais);
-- as chaves das fontes de dados que os admins da comunidade colam nas Configurações do app (TMDB, OMDb e IGDB/Twitch). Depois de salvas, as chaves nunca voltam a aparecer na tela.
+- as chaves das fontes de dados que os admins da comunidade colam nas Configurações do app (TMDB, OMDb e IGDB/Twitch). Depois de salvas, as chaves nunca voltam a aparecer na tela;
+- somente se um admin ligar o backup opcional: o nome do repositório do GitHub e o token de acesso do GitHub que o admin cola nas Configurações do app. O token nunca volta a aparecer na tela.
 
 As notas, os comentários, as reações, o estado dos títulos, os votos e as respostas de presença são visíveis para todos os membros dessa comunidade. Os votos de uma noite são abertos: todo mundo vê quem votou em quê.
 
 ## Quem pode ver
 
-Somente a comunidade onde o app está instalado e a plataforma Root, que o hospeda. O desenvolvedor do app não recebe, não coleta e não tem acesso aos dados de uma comunidade.
+Somente a comunidade onde o app está instalado e a plataforma Root, que o hospeda. O desenvolvedor do app não recebe, não coleta e não tem acesso aos dados de uma comunidade. Se um admin da comunidade ligar o backup opcional, uma cópia dos dados também fica guardada no repositório do GitHub que esse admin escolheu (veja abaixo).
 
 ## Serviços de terceiros
 
@@ -79,6 +87,12 @@ Para buscar títulos, o servidor do app envia o texto da busca e os IDs dos tít
 Quando um membro importa uma planilha de notas, o arquivo é lido no próprio aparelho dele; só as notas que ele confirmar são enviadas ao app.
 
 Este produto usa a API do TMDB, mas não é apoiado nem certificado pelo TMDB.
+
+## Backup opcional no GitHub
+
+O backup vem desligado. Se um admin da comunidade ligar nas Configurações, uma vez por dia o servidor do app envia uma cópia dos dados da comunidade para um repositório **privado** do GitHub que é do admin, usando um token do GitHub que o admin criou. A cópia tem os títulos, notas, comentários, reações, estados dos títulos, noites, votos e respostas, junto com o ID dos membros no Root. Ela não inclui as chaves das fontes de dados, o token do GitHub, a lista de admins nem as capas. O app se recusa a fazer backup num repositório público.
+
+A cópia vai direto do servidor do app para o GitHub: o desenvolvedor do app não a recebe. O GitHub (serviço da GitHub, Inc., nos Estados Unidos) tem a própria política de privacidade, e o admin é responsável por quem tem acesso ao repositório. O GitHub guarda as versões anteriores do arquivo no histórico do repositório, então algo apagado no app continua nas versões antigas do backup até o admin apagar o repositório ou reescrever o histórico. O admin pode desligar o backup quando quiser nas Configurações, o que apaga do app o endereço do repositório e o token salvos. O admin também pode restaurar o backup, mas só num app que não tem dados.
 
 ## Notificações
 
@@ -90,7 +104,7 @@ Não há anúncios, análise de uso nem rastreamento. O app não vende nem compa
 
 ## Exclusão de dados
 
-Um título e as suas notas são apagados quando quem o adicionou, ou um admin do app, o remove. Cada membro pode remover as próprias notas e comentários quando quiser. Para pedir uma correção ou exclusão que o app não permite, mande uma mensagem para MalphasW no Root. Quando uma comunidade desinstala o app, o app deixa de ter acesso aos dados dela. Os dados ficam guardados no Root, e o que acontece com eles depois disso segue os termos e as políticas do próprio Root.
+Um título e as suas notas são apagados quando quem o adicionou, ou um admin do app, o remove. Cada membro pode remover as próprias notas e comentários quando quiser. Para pedir uma correção ou exclusão que o app não permite, mande uma mensagem para MalphasW no Root. Quando uma comunidade desinstala o app, o app deixa de ter acesso aos dados dela. Os dados ficam guardados no Root, e o que acontece com eles depois disso segue os termos e as políticas do próprio Root. As cópias num repositório de backup escolhido por um admin (veja Backup opcional no GitHub) não são apagadas automaticamente: fale com o admin da comunidade.
 
 ## Mudanças
 

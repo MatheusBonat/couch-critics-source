@@ -63,6 +63,15 @@ enum TitleError {
   TITLE_ERROR_RATING_BLOCKED_BY_GENERAL = 39;
   TITLE_ERROR_RATING_BLOCKED_BY_SEASONS = 40;
   TITLE_ERROR_RATING_BLOCKED_BY_EPISODES = 41;
+  // Backup para o GitHub (versão 2.7.0).
+  TITLE_ERROR_BACKUP_INVALID_REPO = 42;
+  TITLE_ERROR_BACKUP_INVALID_TOKEN_FORMAT = 43;
+  TITLE_ERROR_BACKUP_NOT_CONFIGURED = 44;
+  TITLE_ERROR_BACKUP_BUSY = 45;
+  // Só dá para restaurar num app vazio (nenhum título, nota ou noite).
+  TITLE_ERROR_BACKUP_NOT_EMPTY = 46;
+  TITLE_ERROR_BACKUP_FILE_NOT_FOUND = 47;
+  TITLE_ERROR_BACKUP_FILE_INVALID = 48;
 }
 
 // Nota normal: score de 0 a 10, de meio em meio ponto.
@@ -605,4 +614,98 @@ message CoverResponse {
 
 service CoverService {
   rpc Get(CoverRequest) returns (CoverResponse);
+}
+
+// ---------- Backup para o GitHub (versão 2.7.0) ----------
+// O admin escolhe um repositório PRIVADO dele e cola um token do GitHub com acesso só a esse repositório. Uma vez por dia o
+// servidor grava lá um arquivo com os dados do app (sem capas e sem nenhuma chave). A restauração baixa o mesmo arquivo pelo
+// servidor (o Root limita cada mensagem a 256 KiB) e só funciona num app vazio. O token nunca volta para a tela.
+
+// O que deu errado na última tentativa de backup.
+enum BackupProblem {
+  BACKUP_PROBLEM_NONE = 0;
+  // O GitHub recusou o token (errado, vencido ou revogado).
+  BACKUP_PROBLEM_INVALID_TOKEN = 1;
+  // O repositório não existe, ou o token não enxerga ou não pode gravar nele.
+  BACKUP_PROBLEM_NO_ACCESS = 2;
+  // O repositório é público: o app se recusa a gravar dados dos membros num lugar público.
+  BACKUP_PROBLEM_REPO_PUBLIC = 3;
+  // O repositório foi renomeado ou movido: o endereço salvo precisa ser trocado.
+  BACKUP_PROBLEM_MOVED = 4;
+  BACKUP_PROBLEM_RATE_LIMITED = 5;
+  BACKUP_PROBLEM_UNAVAILABLE = 6;
+  BACKUP_PROBLEM_TOO_LARGE = 7;
+  // O GitHub devolveu um arquivo diferente do que foi enviado.
+  BACKUP_PROBLEM_VERIFY_FAILED = 8;
+  BACKUP_PROBLEM_INTERNAL = 9;
+  // Os dados do app estão muito menores que a cópia que já está no repositório (dados perdidos?): a cópia boa foi mantida.
+  // O admin pode substituir mesmo assim (RunNow com replace).
+  BACKUP_PROBLEM_SHRINK = 10;
+}
+
+// Do que acabou de rodar (Save e RunNow). Fora disso fica UNSPECIFIED.
+enum BackupResult {
+  BACKUP_RESULT_UNSPECIFIED = 0;
+  BACKUP_RESULT_BACKED_UP = 1;
+  // Nada mudou desde o último backup, ou o app está vazio e o backup do GitHub foi preservado.
+  BACKUP_RESULT_UNCHANGED = 2;
+  BACKUP_RESULT_FAILED = 3;
+}
+
+message BackupGetRequest {
+}
+
+message BackupStatus {
+  bool is_admin = 1;
+  bool configured = 2;
+  // "dono/nome" do repositório e o caminho do arquivo dentro dele.
+  string repo = 3;
+  string file_path = 4;
+  // Milissegundos desde 1970 (UTC). 0 = nunca.
+  double last_ok_at = 5;
+  double last_attempt_at = 6;
+  double last_changed_at = 7;
+  BackupProblem problem = 8;
+  uint32 last_bytes = 9;
+  // O app não tem nenhum título, nota ou noite: só neste caso dá para restaurar.
+  bool app_is_empty = 10;
+  BackupResult result = 11;
+  // Um backup ou uma restauração está rodando agora.
+  bool running = 12;
+}
+
+message BackupSaveRequest {
+  // "dono/nome" ou o endereço do repositório no GitHub.
+  string repo = 1;
+  // Ausente = mantém o token já salvo (para trocar só o repositório).
+  optional string token = 2;
+  // Apaga o repositório e o token salvos (desliga o backup).
+  bool remove = 3;
+}
+
+message BackupRunRequest {
+  // Substitui a cópia do repositório mesmo que os dados do app tenham encolhido muito (o admin confirmou na tela).
+  bool replace = 1;
+}
+
+message BackupRestoreRequest {
+}
+
+message BackupRestoreResponse {
+  BackupStatus status = 1;
+  uint32 titles = 2;
+  uint32 ratings = 3;
+  uint32 nights = 4;
+}
+
+message BackupRestoredEvent {
+}
+
+service BackupService {
+  rpc Get(BackupGetRequest) returns (BackupStatus);
+  rpc Save(BackupSaveRequest) returns (BackupStatus);
+  rpc RunNow(BackupRunRequest) returns (BackupStatus);
+  rpc Restore(BackupRestoreRequest) returns (BackupRestoreResponse);
+
+  rpc BroadcastRestored(BackupRestoredEvent) returns (rootsdk.Void);
 }

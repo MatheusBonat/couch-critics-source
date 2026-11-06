@@ -78,7 +78,7 @@ export function postJson(
 }
 
 type BytesReader = { read(): Promise<{ done: boolean; value?: Uint8Array }>; cancel(): Promise<void> };
-type BytesResponse = {
+export type BytesResponse = {
   status: number;
   headers: { get(name: string): string | null };
   body?: { getReader(): BytesReader } | null;
@@ -122,7 +122,7 @@ function redirectTarget(from: string, location: string | null): string | null {
 }
 
 // Lê o corpo no máximo até maxBytes (para de baixar ao passar disso, mesmo sem Content-Length). null = grande demais.
-async function readBounded(response: BytesResponse, maxBytes: number): Promise<Buffer | null> {
+export async function readBounded(response: BytesResponse, maxBytes: number): Promise<Buffer | null> {
   const reader = response.body?.getReader();
   if (!reader) {
     const whole = Buffer.from(await response.arrayBuffer());

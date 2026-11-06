@@ -3,6 +3,7 @@ import { rootServer, RootAppStartState } from "@rootsdk/server-app";
 import { titleService } from "./titleService";
 import { nightService } from "./nightService";
 import { coverService } from "./coverService";
+import { backupService } from "./backupService";
 import { initializeDatabase } from "./titleRepository";
 import { initializeNights } from "./nightRepository";
 import { initializeCovers } from "./coverRepository";
@@ -47,9 +48,11 @@ async function onStarting(state: RootAppStartState) {
   rootServer.lifecycle.addService(titleService);
   rootServer.lifecycle.addService(nightService);
   rootServer.lifecycle.addService(coverService);
-  trace("serviços registrados (títulos, noites, capas)");
+  rootServer.lifecycle.addService(backupService);
+  trace("serviços registrados (títulos, noites, capas, backup)");
 
   nightService.startSweeper();
+  backupService.startScheduler();
   trace("onStarting: terminou, o servidor está pronto", true);
 }
 
@@ -57,8 +60,9 @@ async function onStarting(state: RootAppStartState) {
 // serviço): para o varredor das noites e fecha o banco antes de sair, para nenhuma gravação ficar pela metade.
 // O SDK espera esta função por até 15 s e depois sai de qualquer jeito.
 async function onStopping() {
-  trace("onStopping: o Root pediu para desligar; parando o varredor e fechando o banco");
+  trace("onStopping: o Root pediu para desligar; parando o varredor e o agendador do backup e fechando o banco");
   nightService.stopSweeper();
+  backupService.stopScheduler();
   await knex.destroy();
 }
 
