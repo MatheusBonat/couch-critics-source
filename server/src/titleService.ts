@@ -33,6 +33,10 @@ import {
   TitleListResponse,
   TitleRateRequest,
   TitleRateResponse,
+  MemberListRequest,
+  MemberListResponse,
+  RateForRequest,
+  RateForResponse,
   TitleSearchRequest,
   TitleSearchResponse,
   TitleFranchiseRequest,
@@ -50,10 +54,11 @@ import { CachedSeason, EpisodeData, episodeRepository } from "./episodeRepositor
 import { deleteSetting, getSetting, setSetting, settingKeys } from "./settingsRepository";
 import { adminState, claimAdmin } from "./access";
 import { warnAdmins } from "./communityLog";
-import { trace } from "./startupLog";
+import { trace, traceError } from "./startupLog";
 import { enabledKinds, optionalKinds } from "./kinds";
 import { nightService } from "./nightService";
 import { backupService } from "./backupService";
+import { MembersUnavailableError, isMember, listMembers } from "./members";
 import { rememberCovers } from "./coverAccess";
 import { ProviderError, ProviderErrorCode } from "./providers/http";
 import { Lang, TmdbKind, mergeSearchResults, tmdbCheck, tmdbDetails, tmdbSearch, tmdbSeasonEpisodes, tmdbSeasons } from "./providers/tmdb";
@@ -121,6 +126,11 @@ export const tuning = {
 // no idioma do usuário; a mensagem em inglês aqui é só uma reserva para logs e depuração.
 function fail(code: TitleError, message: string): never {
   throw new RootServerException(code, `${code}|${message}`);
+}
+
+// Uma data de nota que faz sentido: depois de 2000 e não no futuro (um dia de folga para fusos).
+function isPlausibleDate(ms: number): boolean {
+  return Number.isFinite(ms) && ms >= Date.UTC(2000, 0, 1) && ms <= Date.now() + 24 * 60 * 60 * 1000;
 }
 
 function isValidKind(kind: TitleKind): boolean {
@@ -794,6 +804,71 @@ export class TitleService extends TitleServiceBase {
     const title = await requireTitle(request.titleId);
     this.broadcastUpdated({ title }, "all", client);
     return { title };
+  }
+
+  // ---------- importar notas em nome de outra pessoa (só admins) ----------
+
+  private async requireImportAdmin(client: Client): Promise<void> {
+    if (!(await adminState(client.userId)).isAdmin) fail(TitleError.NOT_ADMIN, "Only app admins can import ratings for other people.");
+  }
+
+  async listMembers(_request: MemberListRequest, client: Client): Promise<MemberListResponse> {
+    await this.requireImportAdmin(client);
+    try {
+      return { members: await listMembers() };
+    } catch (error) {
+      if (!(error instanceof MembersUnavailableError)) throw error;
+      traceError("lista de membros", error);
+      fail(TitleError.MEMBERS_UNAVAILABLE, "Root did not return the member list.");
+    }
+  }
+
+  // Grava a nota geral de uma pessoa a pedido de um admin. O "user_id" que chega da tela é só um pedido: o servidor confere
+  // que quem chama é admin e que o dono da nota é membro, e sem essa confirmação não grava. As regras da nota (valor,
+  // comentário, um jeito só de avaliar) são as mesmas, aplicadas ao DONO da nota.
+  async rateFor(request: RateForRequest, client: Client): Promise<RateForResponse> {
+    await this.requireImportAdmin(client);
+
+    const owner = request.userId;
+    const forSomeoneElse = owner !== client.userId;
+    if (forSomeoneElse) {
+      let member = false;
+      try {
+        member = await isMember(owner);
+      } catch (error) {
+        if (!(error instanceof MembersUnavailableError)) throw error;
+        traceError("lista de membros", error);
+        fail(TitleError.MEMBERS_UNAVAILABLE, "Root did not return the member list, so nothing was saved.");
+      }
+      if (!member) fail(TitleError.IMPORT_NOT_MEMBER, "This person is not a member of the community.");
+    }
+
+    const { score, comment } = checkRating(request.score, request.tier, request.comment);
+    await requireTitle(request.titleId);
+
+    // A data do arquivo vale se fizer sentido. Sem ela, a nota de outra pessoa fica "sem data" (não conta como de hoje
+    // na retrospectiva dela); a própria fica com a data de agora, como sempre.
+    const origin = {
+      importedBy: forSomeoneElse ? client.userId : "",
+      ratedAt: isPlausibleDate(request.ratedAt) ? Math.floor(request.ratedAt) : forSomeoneElse ? 0 : Date.now(),
+    };
+
+    let kept = false;
+    await this.withRatingLock(request.titleId, owner, async () => {
+      const state = await titleRepository.ratingState(request.titleId, owner);
+      // Conferido aqui, na hora de gravar: a lista que a tela tem pode estar velha.
+      if ((state.manual || state.derived) && !request.overwrite) {
+        kept = true;
+        return;
+      }
+      if (state.seasons) fail(TitleError.RATING_BLOCKED_BY_SEASONS, "This person rates this title by season.");
+      if (state.episodes) fail(TitleError.RATING_BLOCKED_BY_EPISODES, "This person rates this title by episode.");
+      await titleRepository.setRating(request.titleId, owner, score, comment, request.tier, request.spoiler, origin);
+    });
+
+    const title = await requireTitle(request.titleId);
+    if (!kept) this.broadcastUpdated({ title }, "all", client);
+    return { title, kept };
   }
 
   async clearRating(request: TitleClearRatingRequest, client: Client): Promise<TitleClearRatingResponse> {

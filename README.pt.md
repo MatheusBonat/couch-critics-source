@@ -203,7 +203,7 @@ Todos os detalhes estão em [docs/funcionalidades.pt.md](docs/funcionalidades.pt
 
 ## 🆕 Novidades
 
-**2.7.0**: um **backup diário opcional num repositório privado do GitHub**, com restauração ([guia](docs/backup.pt.md)). **2.3.0**: visual novo, e cada botão leva para onde diz (os painéis abertos fecham quando você troca de categoria ou de tela). **2.2.1**: as capas aparecem dentro do Root, a categoria **Músicas** e a noite virou **Party Night**. **2.2.0**: a lista **Para ver / jogar** e a **Party Night**, para decidir juntos o que ver ou jogar. **2.0.1**: a lista de títulos é paginada e continua funcionando com centenas de títulos. **2.0.0**: livros, animes e músicas e importação de planilha.
+**2.8.0**: admins podem importar notas em nome de outros membros, e um arquivo exportado pelo app devolve cada nota ao dono. **2.7.0**: um **backup diário opcional num repositório privado do GitHub**, com restauração ([guia](docs/backup.pt.md)). **2.3.0**: visual novo, e cada botão leva para onde diz (os painéis abertos fecham quando você troca de categoria ou de tela). **2.2.1**: as capas aparecem dentro do Root, a categoria **Músicas** e a noite virou **Party Night**. **2.2.0**: a lista **Para ver / jogar** e a **Party Night**, para decidir juntos o que ver ou jogar. **2.0.1**: a lista de títulos é paginada e continua funcionando com centenas de títulos. **2.0.0**: livros, animes e músicas e importação de planilha.
 
 Veja o [CHANGELOG](CHANGELOG.md) (em inglês) e as [releases](https://github.com/MatheusBonat/couch-critics-source/releases). Clique em **Watch → Custom → Releases** nesta página para ser avisado de cada versão nova.
 

@@ -331,7 +331,7 @@ type CsvValue = string | number;
 
 // Texto que, depois de eventuais espaços, começa com = + - @ (ou com as formas de largura total) ou que começa com tab, CR, LF
 // ou NUL é lido como fórmula pela planilha.
-const formulaStart = /^(?:[\t\r\n\u0000]|\s*[=+\-@\uFF1D\uFF0B\uFF0D\uFF20])/;
+export const formulaStart = /^(?:[\t\r\n\u0000]|\s*[=+\-@\uFF1D\uFF0B\uFF0D\uFF20])/;
 
 // Uma célula de CSV. Todo texto vai entre aspas (com as aspas internas dobradas) e, se pudesse virar fórmula, leva um apóstrofo
 // na frente; as aspas sozinhas não impedem a fórmula. Número sai como número, sem aspas e sem apóstrofo.

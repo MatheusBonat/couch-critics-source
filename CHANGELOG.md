@@ -2,6 +2,20 @@
 
 All notable changes to Couch Critics. The format follows [Keep a Changelog](https://keepachangelog.com), and the versions follow [semantic versioning](https://semver.org). The newest version comes first.
 
+## [2.8.0] - 2026-11-26
+
+### Added
+- **Admins can import ratings for other members.** In the import screen an admin picks whose ratings a spreadsheet holds ("Import ratings for"). A file exported by the app already says who gave each rating, so each one goes back to its owner, with its original date, and titles that had no rating come back too. A rating the person already has on a title is kept unless the admin ticks "replace". Imported ratings show "imported by" the admin until the owner saves their own change; the owner can edit or delete them as usual. The server checks on every call that the caller is an app admin and that the owner is a current member of the community, applies the same rules as any rating (including one way of rating per series, applied to the owner), and saves nothing if Root does not return the member list
+
+### Changed
+- A file with ratings from several people is handled one title at a time: each title is searched and added once, however many people rated it
+
+### Fixed
+- **A member importing a file exported by the app no longer takes other people's ratings as their own.** Only the rows that are theirs are imported; the others are listed with the reason
+
+### Notes
+- Season and episode ratings, reactions, watch status and movie nights are not in the exported spreadsheet, so they are not restored by this import (the GitHub backup covers them). A series average computed from season ratings comes back as a normal overall rating, rounded to half a point
+
 ## [2.7.0] - 2026-11-05
 
 ### Added

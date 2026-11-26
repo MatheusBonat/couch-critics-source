@@ -1292,3 +1292,19 @@ select.input {
 .backup details > form {
   margin-top: 12px;
 }
+
+/* Nota importada por um admin em nome da pessoa. */
+.vote-imported {
+  color: var(--nt-text-2);
+  font-size: 12px;
+}
+
+.importer .status-banner p {
+  margin: 0;
+}
+
+.importer div.status-banner {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}

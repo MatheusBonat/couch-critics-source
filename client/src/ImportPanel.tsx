@@ -1,14 +1,17 @@
-import { ChangeEvent, useRef, useState } from "react";
+import { ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import { CloseButton } from "./CloseButton";
-import { RatingTier, SearchResult, SearchStatus, Title, TitleKind } from "@notas-app/gen-shared";
+import { Member, RatingTier, SearchResult, SearchStatus, Title, TitleError, TitleKind } from "@notas-app/gen-shared";
 import { titleServiceClient } from "@notas-app/gen-client";
 import { useI18n } from "./i18n";
 import { downloadCsv, formatScore, KindInfo, kinds, loadAllTitles } from "./lib";
-import { bestMatch, Candidate, Choice, createPacer, executeImport, findLocal, ImportRow, Outcome, parseCsv, PlanItem, readRows, ReadProblem, withRateRetry } from "./importer";
+import { assignOwners, bestMatch, Candidate, Choice, createPacer, executeImport, findLocal, groupByTitle, ImportRow, Outcome, parseCsv, PlanItem, readRows, ReadProblem, TitleGroup, withRateRetry } from "./importer";
+import { displayName, useProfiles } from "./profiles";
 
 interface Props {
   titles: Title[];
   me: string;
+  // Admins podem importar notas em nome de outros membros.
+  isAdmin: boolean;
   // A categoria que estava aberta: linhas do arquivo sem categoria entram nela.
   defaultKind: KindInfo;
   // Categorias que aparecem nas abas (as opcionais só quando o admin liga).
@@ -20,6 +23,8 @@ interface Props {
 type Step = "pick" | "matching" | "review" | "importing" | "done";
 
 interface Entry {
+  // Todas as linhas do mesmo título (num arquivo com várias pessoas, uma por pessoa); `row` é a primeira.
+  rows: ImportRow[];
   row: ImportRow;
   kind: TitleKind;
   candidates: Candidate[];
@@ -30,6 +35,9 @@ interface Entry {
 
 const maxFileBytes = 2 * 1024 * 1024;
 const shownCandidates = 5;
+const shownOwners = 4;
+
+type MembersState = "off" | "loading" | "ready" | "failed";
 
 const toCandidate = (result: SearchResult): Candidate => ({
   externalId: result.externalId,
@@ -51,13 +59,14 @@ function valueOf(entry: Entry): string {
 
 const readableName = (candidate: Candidate) => [candidate.year > 0 ? `${candidate.name} (${candidate.year})` : candidate.name, candidate.creator].filter(Boolean).join(", ");
 
-// Importa as notas de um arquivo CSV para a conta de quem está usando: lê, casa cada linha com um título da busca
-// (para trazer a capa), mostra o que foi achado para conferir e então importa uma linha por vez.
-export function ImportPanel({ titles, me, defaultKind, allowedKinds, onImported, onClose }: Props) {
+// Importa as notas de um arquivo CSV: lê, decide de quem é cada nota, casa cada título com um da busca (para trazer a capa),
+// mostra o que foi achado para conferir e então importa uma linha por vez. Cada um importa as próprias notas; um admin também
+// importa em nome de outros membros (o servidor confere), e essas notas ficam marcadas como importadas.
+export function ImportPanel({ titles, me, isAdmin, defaultKind, allowedKinds, onImported, onClose }: Props) {
   const { t, lang } = useI18n();
   const stop = useRef(false);
   const known = useRef<Title[]>(titles);
-  const ratedNow = useRef(new Set<number>());
+  const ratedNow = useRef(new Set<string>());
   // Todas as chamadas da importação passam por aqui: o Root recusa mais de 10 por segundo.
   const pace = useRef(createPacer());
   const call = <T,>(request: () => Promise<T>) =>
@@ -68,13 +77,54 @@ export function ImportPanel({ titles, me, defaultKind, allowedKinds, onImported,
 
   const [step, setStep] = useState<Step>("pick");
   const [text, setText] = useState("");
-  const [read, setRead] = useState<{ rows: ImportRow[]; problem?: ReadProblem } | null>(null);
+  const [read, setRead] = useState<{ rows: ImportRow[]; byOwner?: boolean; problem?: ReadProblem } | null>(null);
+  const [members, setMembers] = useState<Member[] | null>(null);
+  const [membersState, setMembersState] = useState<MembersState>(isAdmin ? "loading" : "off");
+  // Para quem vão as notas de um arquivo que não diz de quem são. Volta para "eu" a cada arquivo lido, de propósito.
+  const [target, setTarget] = useState(me);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [progress, setProgress] = useState({ done: 0, total: 0 });
   const [overwrite, setOverwrite] = useState(false);
   const [searchFailed, setSearchFailed] = useState(false);
   const [outcomes, setOutcomes] = useState<Outcome[]>([]);
   const [fileError, setFileError] = useState(false);
+
+  const loadMembers = () => {
+    setMembersState("loading");
+    call(() => titleServiceClient.listMembers({}))
+      .then((response) => {
+        setMembers(response.members);
+        setMembersState("ready");
+      })
+      .catch(() => {
+        setMembers(null);
+        setMembersState("failed");
+      });
+  };
+
+  useEffect(() => {
+    if (isAdmin) loadMembers();
+    else {
+      setMembers(null);
+      setMembersState("off");
+    }
+  }, [isAdmin]);
+
+  const memberIds = useMemo(() => (members ?? []).map((member) => member.userId), [members]);
+  const profiles = useProfiles(memberIds);
+  const nameOf = (userId: string) => {
+    if (userId === me) return t.youTitle;
+    const nickname = members?.find((member) => member.userId === userId)?.nickname;
+    return displayName(profiles, userId, nickname || t.member);
+  };
+
+  // Só um admin com a lista de membros em mãos importa para os outros.
+  const memberSet = useMemo(() => (members ? new Set(memberIds) : null), [members, memberIds]);
+  const byOwner = read?.byOwner === true;
+  const assigned = useMemo(
+    () => (read && !read.problem ? assignOwners(read.rows, { byOwner: read.byOwner === true, me, members: memberSet, target }) : []),
+    [read, me, memberSet, target],
+  );
 
   const analyze = (content: string) => {
     const result = readRows(parseCsv(content));
@@ -83,6 +133,7 @@ export function ImportPanel({ titles, me, defaultKind, allowedKinds, onImported,
       if (!row.error && !allowedKinds.includes(row.kind ?? defaultKind.kind)) row.error = "off";
     }
     setRead(result);
+    setTarget(me);
   };
 
   const onFile = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -100,8 +151,16 @@ export function ImportPanel({ titles, me, defaultKind, allowedKinds, onImported,
     analyze(content);
   };
 
-  const usable = read?.rows.filter((row) => !row.error) ?? [];
-  const broken = read?.rows.filter((row) => row.error) ?? [];
+  const usable = assigned.filter((row) => !row.error);
+  const broken = assigned.filter((row) => row.error);
+
+  // Quantas notas de cada pessoa vão ser importadas, e se alguma não é de quem está usando.
+  const ownerCounts = new Map<string, number>();
+  for (const row of usable) {
+    if (!row.titleOnly) ownerCounts.set(row.owner, (ownerCounts.get(row.owner) ?? 0) + 1);
+  }
+  const forOthers = [...ownerCounts.keys()].some((owner) => owner !== me);
+  const importingForText = !forOthers ? "" : ownerCounts.size === 1 ? t.importer.importingFor(nameOf([...ownerCounts.keys()][0])) : t.importer.importingForMany(ownerCounts.size);
 
   const downloadExample = () =>
     downloadCsv("couch-critics-import-example.csv", "title,year,category,score,comment\r\nParasite,2019,movie,9.5,Great\r\nHollow Knight,2017,game,10,\r\n");
@@ -111,19 +170,22 @@ export function ImportPanel({ titles, me, defaultKind, allowedKinds, onImported,
     stop.current = false;
     setStep("matching");
     setSearchFailed(false);
-    setProgress({ done: 0, total: usable.length });
+
+    const groups: TitleGroup[] = groupByTitle(usable, defaultKind.kind);
+    setProgress({ done: 0, total: groups.length });
 
     const result: Entry[] = [];
     let failed = false;
 
-    for (const row of usable) {
+    for (const group of groups) {
       if (stop.current) break;
 
-      const kind = row.kind ?? defaultKind.kind;
+      const { kind, rows } = group;
+      const row = rows[0];
       const local = findLocal(known.current, kind, row);
 
       if (local) {
-        result.push({ row, kind, candidates: [], status: "existing", existing: local, choice: { type: "existing", titleId: local.id } });
+        result.push({ rows, row, kind, candidates: [], status: "existing", existing: local, choice: { type: "existing", titleId: local.id } });
       } else {
         let candidates: Candidate[] = [];
         try {
@@ -144,7 +206,7 @@ export function ImportPanel({ titles, me, defaultKind, allowedKinds, onImported,
 
         // O melhor palpite vai para o começo da lista, para aparecer primeiro na escolha.
         const ordered = best ? [best.candidate, ...candidates.filter((item) => item !== best.candidate)] : candidates;
-        result.push({ row, kind, candidates: ordered, status: best ? (best.confident ? "matched" : "review") : "none", choice });
+        result.push({ rows, row, kind, candidates: ordered, status: best ? (best.confident ? "matched" : "review") : "none", choice });
       }
 
       setProgress((current) => ({ ...current, done: current.done + 1 }));
@@ -173,12 +235,14 @@ export function ImportPanel({ titles, me, defaultKind, allowedKinds, onImported,
     );
   };
 
-  const importable = entries.filter((entry) => entry.choice.type !== "skip").length;
+  const chosenRows = entries.filter((entry) => entry.choice.type !== "skip").flatMap((entry) => entry.rows);
+  const importable = chosenRows.length;
+  const titleOnlyCount = chosenRows.filter((row) => row.titleOnly).length;
 
   const run = async () => {
     stop.current = false;
     ratedNow.current = new Set();
-    const plan: PlanItem[] = entries.map((entry) => ({ row: entry.row, kind: entry.kind, choice: entry.choice }));
+    const plan: PlanItem[] = entries.flatMap((entry) => entry.rows.map((row) => ({ row, kind: entry.kind, choice: entry.choice })));
 
     setStep("importing");
     setProgress({ done: 0, total: plan.length });
@@ -198,10 +262,19 @@ export function ImportPanel({ titles, me, defaultKind, allowedKinds, onImported,
           return response.title;
         },
         rate: async (titleId, row) => {
-          await call(() => titleServiceClient.rate({ titleId, score: row.score, comment: row.comment, tier: row.tier, spoiler: row.spoiler }));
-          ratedNow.current.add(titleId);
+          const rating = { titleId, score: row.score, comment: row.comment, tier: row.tier, spoiler: row.spoiler };
+          // A própria nota sem data no arquivo segue o caminho de sempre. A de outra pessoa, ou a própria restaurada com a data
+          // original, vai pela chamada de admin (o servidor confere quem pede e para quem é).
+          if (!memberSet || (row.owner === me && row.ratedAt === 0)) {
+            await call(() => titleServiceClient.rate(rating));
+          } else {
+            const response = await call(() => titleServiceClient.rateFor({ ...rating, userId: row.owner, overwrite, ratedAt: row.ratedAt }));
+            if (response.kept) return "kept";
+          }
+          ratedNow.current.add(`${titleId}:${row.owner}`);
         },
-        alreadyRated: (titleId) => ratedNow.current.has(titleId) || (known.current.find((title) => title.id === titleId)?.ratings.some((rating) => rating.userId === me) ?? false),
+        alreadyRated: (titleId, owner) =>
+          ratedNow.current.has(`${titleId}:${owner}`) || (known.current.find((title) => title.id === titleId)?.ratings.some((rating) => rating.userId === owner) ?? false),
         reload: async () => {
           known.current = await loadAllTitles((beforeId) => call(() => titleServiceClient.list({ beforeId })));
           return known.current;
@@ -218,7 +291,31 @@ export function ImportPanel({ titles, me, defaultKind, allowedKinds, onImported,
   const count = (status: Outcome["status"]) => outcomes.filter((outcome) => outcome.status === status).length;
   const failures = outcomes.filter((outcome) => outcome.status === "failed");
 
-  const reasonOf = (code: number | undefined) => (code !== undefined && t.errors[code]) || t.genericError;
+  const reasonOf = (outcome: Outcome) => {
+    // As mensagens de "um jeito só de avaliar" falam com "você": para a nota de outra pessoa o texto é outro.
+    if (outcome.row.owner !== me && outcome.code === TitleError.RATING_BLOCKED_BY_SEASONS) return t.importer.otherRatesBySeason;
+    if (outcome.row.owner !== me && outcome.code === TitleError.RATING_BLOCKED_BY_EPISODES) return t.importer.otherRatesByEpisode;
+    return (outcome.code !== undefined && t.errors[outcome.code]) || t.genericError;
+  };
+
+  // De quem é a linha, para os avisos. Vazio quando é de quem está usando.
+  const ownerLabel = (row: ImportRow) => {
+    const owner = row.owner || row.userId;
+    if (owner === "" || owner === me) return "";
+    return memberSet?.has(owner) ? nameOf(owner) : row.member || t.member;
+  };
+  const lineName = (row: ImportRow) => [row.name, ownerLabel(row)].filter(Boolean).join(", ");
+
+  const scoreText = (row: ImportRow) =>
+    row.titleOnly ? t.importer.noScore : row.tier === RatingTier.PEAK ? t.tiers.peak : row.tier === RatingTier.ROCK_BOTTOM ? t.tiers.rockBottom : formatScore(row.score, t.locale);
+
+  // O que cada linha da conferência vai gravar: a nota (quando é só a minha) ou a nota de cada pessoa.
+  const entryScores = (entry: Entry) => {
+    if (entry.rows.every((row) => row.titleOnly || row.owner === me)) return entry.rows.map(scoreText).join(", ");
+    const shown = entry.rows.slice(0, shownOwners).map((row) => `${nameOf(row.owner)}: ${scoreText(row)}`);
+    if (entry.rows.length > shownOwners) shown.push(`+${entry.rows.length - shownOwners}`);
+    return shown.join(", ");
+  };
 
   return (
     <section
@@ -230,7 +327,7 @@ export function ImportPanel({ titles, me, defaultKind, allowedKinds, onImported,
     >
       <div className="panel-bar">
         <h2 id="import-title" className="panel-title">
-          {t.importer.title}
+          {isAdmin ? t.importer.titleAdmin : t.importer.title}
         </h2>
         <CloseButton label={t.importer.close} disabled={step === "importing"} onClick={onClose} />
       </div>
@@ -239,6 +336,15 @@ export function ImportPanel({ titles, me, defaultKind, allowedKinds, onImported,
         <div className="import-body">
           <p>{t.importer.intro}</p>
           <p className="muted">{t.importer.columns}</p>
+          {isAdmin && <p className="muted">{t.importer.adminIntro}</p>}
+          {membersState === "failed" && (
+            <div className="status-banner" role="alert">
+              <p>{t.importer.membersFailed}</p>
+              <button type="button" className="button-quiet" onClick={loadMembers}>
+                {t.importer.membersRetry}
+              </button>
+            </div>
+          )}
           <p className="muted">{t.importer.defaultKind(t.kinds[defaultKind.key].tab)}</p>
 
           <div className="actions">
@@ -276,20 +382,52 @@ export function ImportPanel({ titles, me, defaultKind, allowedKinds, onImported,
 
           {read && !read.problem && (
             <>
-              <p role="status">{t.importer.readSummary(usable.length, broken.length)}</p>
+              <p role="status">{t.importer.readSummary(usable.filter((row) => !row.titleOnly).length, broken.length)}</p>
+              {usable.some((row) => row.titleOnly) && <p className="muted">{t.importer.titlesToo(usable.filter((row) => row.titleOnly).length)}</p>}
               {broken.length > 0 && (
                 <ul className="import-problems">
                   {broken.slice(0, 8).map((row) => (
-                    <li key={row.line}>{t.importer.rowProblem(row.line, row.name, t.importer.reasons[row.error ?? ""] ?? t.genericError)}</li>
+                    <li key={row.line}>{t.importer.rowProblem(row.line, lineName(row), t.importer.reasons[row.error ?? ""] ?? t.genericError)}</li>
                   ))}
                   {broken.length > 8 && <li>…</li>}
                 </ul>
               )}
+              {byOwner && forOthers && (
+                <div className="status-banner status-note">
+                  <p>{t.importer.fileOwners(ownerCounts.size)}</p>
+                  <p>{[...ownerCounts.entries()].map(([owner, count]) => `${nameOf(owner)}: ${count}`).join(" · ")}</p>
+                </div>
+              )}
+              {byOwner && !memberSet && broken.some((row) => row.error === "notmine") && <p className="status-banner status-note">{t.importer.onlyMine}</p>}
+
+              {!byOwner && memberSet && (
+                <div className="field">
+                  <label htmlFor="import-owner">{t.importer.forLabel}</label>
+                  <select id="import-owner" className="input" value={target} onChange={(event) => setTarget(event.target.value)}>
+                    <option value={me}>{t.importer.forMe}</option>
+                    {(members ?? [])
+                      .filter((member) => member.userId !== me)
+                      .map((member) => (
+                        <option key={member.userId} value={member.userId}>
+                          {nameOf(member.userId)}
+                        </option>
+                      ))}
+                  </select>
+                  {target !== me && <p className="status-banner status-note">{t.importer.forOtherNote(nameOf(target))}</p>}
+                </div>
+              )}
+
+              {membersState === "loading" && (
+                <p className="muted" role="status">
+                  {t.importer.membersLoading}
+                </p>
+              )}
+
               {usable.length > 0 && (
                 <>
                   <p className="muted">{t.importer.matchNote}</p>
                   <div className="actions">
-                    <button type="button" className="button-primary" onClick={() => void match()}>
+                    <button type="button" className="button-primary" disabled={membersState === "loading"} onClick={() => void match()}>
                       {t.importer.matchStart}
                     </button>
                   </div>
@@ -317,6 +455,7 @@ export function ImportPanel({ titles, me, defaultKind, allowedKinds, onImported,
       {step === "review" && (
         <div className="import-body">
           <h3 className="stats-heading">{t.importer.review}</h3>
+          {importingForText && <p className="status-banner status-note">{importingForText}</p>}
           <p className="muted">{t.importer.reviewHint}</p>
           {searchFailed && (
             <p className="status-banner" role="status">
@@ -337,8 +476,8 @@ export function ImportPanel({ titles, me, defaultKind, allowedKinds, onImported,
                     <span className="muted import-meta">
                       {[
                         t.kinds[kindKey].tab,
-                        entry.row.tier === RatingTier.PEAK ? t.tiers.peak : entry.row.tier === RatingTier.ROCK_BOTTOM ? t.tiers.rockBottom : formatScore(entry.row.score, t.locale),
-                        entry.row.notes.includes("comment") ? t.importer.reasons.comment : "",
+                        entryScores(entry),
+                        entry.rows.some((row) => row.notes.includes("comment")) ? t.importer.reasons.comment : "",
                       ]
                         .filter(Boolean)
                         .join(" · ")}
@@ -375,12 +514,13 @@ export function ImportPanel({ titles, me, defaultKind, allowedKinds, onImported,
 
           <label className="check">
             <input type="checkbox" checked={overwrite} onChange={(event) => setOverwrite(event.target.checked)} />
-            {t.importer.overwrite}
+            {forOthers ? t.importer.overwriteOthers : t.importer.overwrite}
           </label>
 
           <div className="actions">
             <button type="button" className="button-primary" disabled={importable === 0} onClick={() => void run()}>
-              {t.importer.importN(importable)}
+              {t.importer.importN(importable - titleOnlyCount)}
+              {titleOnlyCount > 0 ? ` ${t.importer.plusTitles(titleOnlyCount)}` : ""}
             </button>
             <button type="button" className="button-quiet" onClick={() => setStep("pick")}>
               {t.cancel}
@@ -412,7 +552,12 @@ export function ImportPanel({ titles, me, defaultKind, allowedKinds, onImported,
             </li>
             {count("kept") > 0 && (
               <li>
-                {t.importer.kept}: <strong>{count("kept")}</strong>
+                {forOthers ? t.importer.keptAny : t.importer.kept}: <strong>{count("kept")}</strong>
+              </li>
+            )}
+            {count("title") > 0 && (
+              <li>
+                {t.importer.titlesAdded}: <strong>{count("title")}</strong>
               </li>
             )}
             {count("skipped") > 0 && (
@@ -432,7 +577,7 @@ export function ImportPanel({ titles, me, defaultKind, allowedKinds, onImported,
               <h3 className="stats-heading">{t.importer.failures}</h3>
               <ul className="import-problems">
                 {failures.slice(0, 10).map((outcome) => (
-                  <li key={outcome.row.line}>{t.importer.rowProblem(outcome.row.line, outcome.row.name, reasonOf(outcome.code))}</li>
+                  <li key={outcome.row.line}>{t.importer.rowProblem(outcome.row.line, lineName(outcome.row), reasonOf(outcome))}</li>
                 ))}
               </ul>
             </>
@@ -447,6 +592,7 @@ export function ImportPanel({ titles, me, defaultKind, allowedKinds, onImported,
                 setText("");
                 setEntries([]);
                 setOutcomes([]);
+                setTarget(me);
                 setStep("pick");
               }}
             >

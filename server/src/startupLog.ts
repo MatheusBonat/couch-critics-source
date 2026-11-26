@@ -4,7 +4,7 @@ import { CommunityAppLogType, rootServer } from "@rootsdk/server-app";
 // Cada linha vai para a saída do servidor (console). Só os erros e a linha "pronto" vão também para o log do app dentro do Root
 // (quem tem "Manage Apps" vê), para não encher esse log. As linhas são gravadas em ordem e sem esperar: gravar o log nunca
 // pode travar nem derrubar o servidor.
-export const buildLabel = "2.7.0";
+export const buildLabel = "2.8.0";
 
 let chain: Promise<unknown> = Promise.resolve();
 

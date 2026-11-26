@@ -79,6 +79,7 @@ function toRating(row: Omit<EpisodeRatingRow, "number">, reactions: Reaction[] =
     spoiler: row.spoiler === 1,
     reactions,
     derived: false,
+    importedBy: "",
   };
 }
 

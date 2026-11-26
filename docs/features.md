@@ -13,7 +13,7 @@
 - Statistics (in the top bar): who thinks like you, the titles that split the group, a yearly recap per member, and the genres each person watched (by member or for everyone, by category); and a Hall of Fame and Shame, also in the top bar
 - Franchise: movies (TMDB collection) and games (IGDB franchise) get a franchise by themselves, and the person who added any title, or an admin, can write, change or clear it. The list can be filtered by franchise, and the search box also finds titles by franchise
 - Filters ("not rated by me", watch status, franchise), sort by score, date, year or name, and a list that shows 30 titles at a time
-- Import your ratings from a CSV spreadsheet (titles are matched with the search before importing) and export them
+- Import your ratings from a CSV spreadsheet (titles are matched with the search before importing) and export them. App admins can also import other members' ratings: picking the member for a spreadsheet, or giving each rating of an exported file back to its owner. Imported ratings are marked, and each member can edit or delete theirs
 - Moderation: admins can remove comments and titles; titles added by hand can be edited
 - English and Portuguese, light and dark themes (it follows the Root theme), narrow screens
 - Live updates for every member

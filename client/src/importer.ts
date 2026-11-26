@@ -1,7 +1,8 @@
 import { RatingTier, Title, TitleKind } from "@notas-app/gen-shared";
+import { formulaStart } from "./lib";
 
-// Importar as próprias notas de um arquivo CSV. Este arquivo só tem a lógica (ler o arquivo, casar os nomes com
-// títulos e executar a importação); a tela fica em ImportPanel.tsx.
+// Importar notas de um arquivo CSV: as próprias ou, se for admin, as de outros membros. Este arquivo só tem a lógica (ler o
+// arquivo, decidir de quem é cada nota, casar os nomes com títulos e executar a importação); a tela fica em ImportPanel.tsx.
 
 export interface ImportRow {
   // Linha no arquivo (1 é o cabeçalho).
@@ -16,6 +17,14 @@ export interface ImportRow {
   spoiler: boolean;
   notes: string[];
   error?: string;
+  // Só no arquivo exportado pelo app (tem a coluna user_id): de quem é a nota, o nome que estava no arquivo e quando foi dada
+  // (milissegundos; 0 = não se sabe). "titleOnly" é a linha de um título que ainda não tinha nota nenhuma.
+  userId: string;
+  member: string;
+  ratedAt: number;
+  titleOnly: boolean;
+  // Quem vai ficar com a nota, decidido por assignOwners.
+  owner: string;
 }
 
 const maxName = 120;
@@ -95,6 +104,9 @@ const aliases: Record<string, string[]> = {
   comment: ["comment", "comentario", "review", "opiniao"],
   special: ["special", "especial", "tier"],
   spoiler: ["spoiler"],
+  userid: ["userid"],
+  member: ["member", "membro"],
+  ratedat: ["ratedat"],
 };
 
 const kindWords: Record<string, TitleKind> = {
@@ -139,8 +151,14 @@ export function kindFromText(text: string): TitleKind | undefined {
 
 export type ReadProblem = "empty" | "no-title" | "no-score";
 
+// A exportação põe um apóstrofo na frente de textos que o Excel leria como fórmula. Na volta, ele sai.
+export function unguard(text: string): string {
+  return text.startsWith("'") && formulaStart.test(text.slice(1)) ? text.slice(1) : text;
+}
+
 // Transforma a tabela lida em linhas de importação. Linhas com problema vêm com `error` e não são importadas.
-export function readRows(table: string[][]): { rows: ImportRow[]; problem?: ReadProblem } {
+// `byOwner`: o arquivo diz de quem é cada nota (coluna user_id), como o exportado pelo próprio app.
+export function readRows(table: string[][]): { rows: ImportRow[]; byOwner?: boolean; problem?: ReadProblem } {
   if (table.length < 2) return { rows: [], problem: "empty" };
 
   const header = table[0].map((cell) => plain(cell).replace(/[\s_-]+/g, ""));
@@ -150,14 +168,24 @@ export function readRows(table: string[][]): { rows: ImportRow[]; problem?: Read
   if (index.title < 0) return { rows: [], problem: "no-title" };
   if (index.score < 0 && index.special < 0) return { rows: [], problem: "no-score" };
 
+  const byOwner = index.userid >= 0;
   const rows: ImportRow[] = [];
 
   table.slice(1).forEach((cells, offset) => {
-    const cell = (key: string) => (index[key] >= 0 ? (cells[index[key]] ?? "").trim() : "");
+    const raw = (key: string) => (index[key] >= 0 ? (cells[index[key]] ?? "") : "");
+    const cell = (key: string) => (byOwner ? unguard(raw(key)) : raw(key)).trim();
     const name = cell("title").replace(/\s+/g, " ");
     if (name === "") return;
 
-    const row: ImportRow = { line: offset + 2, kind: null, name, year: 0, score: 0, tier: RatingTier.UNSPECIFIED, comment: "", spoiler: false, notes: [] };
+    const row: ImportRow = { line: offset + 2, kind: null, name, year: 0, score: 0, tier: RatingTier.UNSPECIFIED, comment: "", spoiler: false, notes: [], userId: "", member: "", ratedAt: 0, titleOnly: false, owner: "" };
+    if (byOwner) {
+      row.userId = cell("userid");
+      row.member = cell("member");
+      const when = Date.parse(cell("ratedat"));
+      row.ratedAt = Number.isFinite(when) && when > 0 ? when : 0;
+      row.titleOnly = row.userId === "" && cell("score") === "" && cell("special") === "";
+      if (!row.titleOnly && row.userId === "") row.error = "owner";
+    }
 
     const category = cell("category");
     if (category !== "") {
@@ -174,7 +202,8 @@ export function readRows(table: string[][]): { rows: ImportRow[]; problem?: Read
     if (special === "peak") row.tier = RatingTier.PEAK;
     else if (["rockbottom", "fundodopoco", "fundo"].includes(special)) row.tier = RatingTier.ROCK_BOTTOM;
 
-    if (row.tier === RatingTier.PEAK) row.score = 10;
+    if (row.titleOnly) row.score = 0;
+    else if (row.tier === RatingTier.PEAK) row.score = 10;
     else if (row.tier === RatingTier.ROCK_BOTTOM) row.score = 0;
     else {
       const raw = cell("score").replace(",", ".");
@@ -195,7 +224,57 @@ export function readRows(table: string[][]): { rows: ImportRow[]; problem?: Read
     rows.push(row);
   });
 
-  return { rows };
+  return { rows, byOwner };
+}
+
+// ---------- De quem é cada nota ----------
+
+export interface OwnerOptions {
+  byOwner: boolean;
+  me: string;
+  // Admin com a lista de membros em mãos. Sem isso, cada um só importa as próprias notas.
+  members: ReadonlySet<string> | null;
+  // Arquivo sem a coluna user_id: para quem o admin escolheu importar.
+  target: string;
+}
+
+// Decide o dono de cada linha. Linha que não pode ser importada sai com o motivo em `error` (nunca some calada e nunca
+// vira nota de quem está usando: importar o arquivo da comunidade não pode transformar as notas dos outros nas minhas).
+export function assignOwners(rows: ImportRow[], options: OwnerOptions): ImportRow[] {
+  const { byOwner, me, members, target } = options;
+
+  return rows.map((row) => {
+    if (row.error) return { ...row, owner: "" };
+    if (!byOwner) return { ...row, owner: members ? target : me };
+
+    // Título sem nota: o admin traz de volta; um membro comum só importa as próprias notas.
+    if (row.titleOnly) return members ? { ...row, owner: "" } : { ...row, owner: "", error: "norating" };
+    if (row.userId === me) return { ...row, owner: me };
+    if (!members) return { ...row, owner: "", error: "notmine" };
+    if (!members.has(row.userId)) return { ...row, owner: "", error: "notmember" };
+    return { ...row, owner: row.userId };
+  });
+}
+
+export interface TitleGroup {
+  key: string;
+  kind: TitleKind;
+  rows: ImportRow[];
+}
+
+const sameTitleKey = (kind: TitleKind, row: ImportRow) => `${kind}|${normalizeName(row.name)}|${row.year}`;
+
+// Junta as linhas do mesmo título (várias pessoas, o mesmo filme): ele é buscado e conferido uma vez só.
+export function groupByTitle(rows: ImportRow[], defaultKind: TitleKind): TitleGroup[] {
+  const groups = new Map<string, TitleGroup>();
+  for (const row of rows) {
+    const kind = row.kind ?? defaultKind;
+    const key = sameTitleKey(kind, row);
+    const group = groups.get(key);
+    if (group) group.rows.push(row);
+    else groups.set(key, { key, kind, rows: [row] });
+  }
+  return [...groups.values()];
 }
 
 // ---------- Casar com títulos ----------
@@ -266,8 +345,9 @@ export interface PlanItem {
 
 export interface Outcome {
   row: ImportRow;
-  // imported: nota salva; kept: já havia nota sua e foi mantida; skipped: ignorada; failed: deu erro.
-  status: "imported" | "kept" | "skipped" | "failed";
+  // imported: nota salva; kept: o dono já tinha nota e ela foi mantida; title: título sem nota adicionado;
+  // skipped: ignorada; failed: deu erro.
+  status: "imported" | "kept" | "title" | "skipped" | "failed";
   titleId?: number;
   // Código do erro do servidor, quando falhou.
   code?: number;
@@ -276,9 +356,10 @@ export interface Outcome {
 export interface Deps {
   addFromSource(kind: TitleKind, externalId: string): Promise<Title>;
   create(kind: TitleKind, name: string, year: number): Promise<Title>;
-  rate(titleId: number, row: ImportRow): Promise<void>;
-  // A nota que a pessoa já tem neste título (para não sobrescrever sem querer).
-  alreadyRated(titleId: number): boolean;
+  // Grava a nota de row.owner. Devolve "kept" quando o servidor manteve a nota que a pessoa já tinha.
+  rate(titleId: number, row: ImportRow): Promise<"kept" | void>;
+  // O dono desta linha já tem nota neste título? (para não sobrescrever sem querer)
+  alreadyRated(titleId: number, owner: string): boolean;
   // Lista atualizada da comunidade, para achar o título quando alguém adicionou na frente.
   reload(): Promise<Title[]>;
 }
@@ -339,25 +420,34 @@ export async function executeImport(
   onProgress?: (done: number, total: number) => void,
 ): Promise<Outcome[]> {
   const outcomes: Outcome[] = [];
+  // Títulos já resolvidos nesta importação: a segunda pessoa do mesmo título não tenta adicioná-lo de novo.
+  const resolved = new Map<string, number>();
 
   for (const [position, item] of plan.entries()) {
     if (options.shouldStop?.()) break;
 
-    outcomes.push(await importOne(item, options, deps));
+    outcomes.push(await importOne(item, options, deps, resolved));
     onProgress?.(position + 1, plan.length);
   }
 
   return outcomes;
 }
 
-async function importOne(item: PlanItem, options: { overwrite: boolean }, deps: Deps): Promise<Outcome> {
+async function importOne(item: PlanItem, options: { overwrite: boolean }, deps: Deps, resolved: Map<string, number>): Promise<Outcome> {
   const { row, kind, choice } = item;
   if (choice.type === "skip" || row.error) return { row, status: "skipped" };
 
+  const memoKey = choice.type === "source" ? `${kind}|s|${choice.candidate.externalId}` : choice.type === "manual" ? `m|${sameTitleKey(kind, row)}` : "";
+
   try {
     let titleId: number;
+    const known = memoKey === "" ? undefined : resolved.get(memoKey);
 
-    if (choice.type === "existing") {
+    if (known !== undefined) {
+      titleId = known;
+    } else if (choice.type === "existing") {
+      // Título sem nota que a comunidade já tem: não há o que fazer.
+      if (row.titleOnly) return { row, status: "skipped" };
       titleId = choice.titleId;
     } else if (choice.type === "source") {
       try {
@@ -379,10 +469,13 @@ async function importOne(item: PlanItem, options: { overwrite: boolean }, deps: 
       }
     }
 
-    if (deps.alreadyRated(titleId) && !options.overwrite) return { row, status: "kept", titleId };
+    if (memoKey !== "") resolved.set(memoKey, titleId);
+    if (row.titleOnly) return { row, status: "title", titleId };
 
-    await deps.rate(titleId, row);
-    return { row, status: "imported", titleId };
+    if (deps.alreadyRated(titleId, row.owner) && !options.overwrite) return { row, status: "kept", titleId };
+
+    const result = await deps.rate(titleId, row);
+    return { row, status: result === "kept" ? "kept" : "imported", titleId };
   } catch (error) {
     return { row, status: "failed", code: codeOf(error) };
   }

@@ -265,7 +265,7 @@ const App = () => {
   // Nomes e fotos de todo mundo que aparece na tela: quem adicionou ou avaliou títulos e quem criou, votou ou respondeu nas noites.
   const userIds = useMemo(
     () => [
-      ...(titles ?? []).flatMap((title) => [title.createdBy, ...title.ratings.map((rating) => rating.userId)]),
+      ...(titles ?? []).flatMap((title) => [title.createdBy, ...title.ratings.flatMap((rating) => (rating.importedBy ? [rating.userId, rating.importedBy] : [rating.userId]))]),
       ...(nights ?? []).flatMap((night) => [night.createdBy, ...night.options.flatMap((option) => option.voterIds), ...night.rsvps.map((rsvp) => rsvp.userId)]),
     ],
     [titles, nights],
@@ -560,6 +560,7 @@ const App = () => {
         <ImportPanel
           titles={titles ?? []}
           me={me}
+          isAdmin={settings.isAdmin}
           defaultKind={kind}
           allowedKinds={visibleKinds.map((item) => item.kind)}
           onImported={load}

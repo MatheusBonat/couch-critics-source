@@ -145,6 +145,7 @@ export function VoteList({ ratings, me, profiles, onRemoveComment, onReact }: Pr
             <Avatar profile={profiles.get(vote.userId)} />
             <div className="vote-text">
               <span className="vote-name">{vote.userId === me ? t.youTitle : displayName(profiles, vote.userId, t.member)}</span>
+              {vote.importedBy && <span className="vote-imported">{vote.importedBy === me ? t.importedByYou : t.importedBy(displayName(profiles, vote.importedBy, t.member))}</span>}
               <Comment vote={vote} onRemove={onRemoveComment && vote.userId !== me ? () => onRemoveComment(vote.userId) : undefined} />
               <Reactions vote={vote} me={me} profiles={profiles} onReact={onReact} />
             </div>

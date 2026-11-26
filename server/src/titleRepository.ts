@@ -42,6 +42,14 @@ interface RatingRow {
   spoiler: number;
   // 0 = nota geral escrita pela pessoa; 1 = calculada (média das notas de temporada dela); 2 reservado (média dos episódios).
   derived: number;
+  // Quem importou a nota em nome da pessoa (um admin); vazio quando ela mesma salvou.
+  imported_by: string;
+}
+
+// De onde vem uma nota gravada: por padrão, a própria pessoa, agora.
+export interface RatingOrigin {
+  importedBy: string;
+  ratedAt: number;
 }
 
 const titlesTable = "titles";
@@ -67,6 +75,7 @@ function toRating(row: RatingRow, reactions: Reaction[] = []): Rating {
     spoiler: row.spoiler === 1,
     reactions,
     derived: row.derived === 1,
+    importedBy: row.imported_by ?? "",
   };
 }
 
@@ -291,9 +300,21 @@ export class TitleRepository {
     comment: string,
     tier: RatingTier,
     spoiler = false,
+    origin?: RatingOrigin,
   ): Promise<void> {
+    // "imported_by" vai sempre: quando a própria pessoa salva, a marca de importada some.
     await knex<RatingRow>(ratingsTable)
-      .insert({ title_id: titleId, user_id: userId, score, comment, tier, rated_at: Date.now(), spoiler: spoiler && comment !== "" ? 1 : 0, derived: 0 })
+      .insert({
+        title_id: titleId,
+        user_id: userId,
+        score,
+        comment,
+        tier,
+        rated_at: origin ? origin.ratedAt : Date.now(),
+        spoiler: spoiler && comment !== "" ? 1 : 0,
+        derived: 0,
+        imported_by: origin?.importedBy ?? "",
+      })
       .onConflict(["title_id", "user_id"])
       .merge();
   }
@@ -334,7 +355,7 @@ export class TitleRepository {
     if (overall && Math.abs(overall.score - mean) < 1e-9) return;
 
     await knex<RatingRow>(ratingsTable)
-      .insert({ title_id: titleId, user_id: userId, score: mean, comment: "", tier: 0, rated_at: Date.now(), spoiler: 0, derived: 1 })
+      .insert({ title_id: titleId, user_id: userId, score: mean, comment: "", tier: 0, rated_at: Date.now(), spoiler: 0, derived: 1, imported_by: "" })
       .onConflict(["title_id", "user_id"])
       .merge();
   }
@@ -493,6 +514,8 @@ export async function initializeDatabase(): Promise<void> {
 
   // Versão 2.6.7: a nota geral calculada (média das temporadas) é marcada na própria linha da nota.
   await ensureColumn(ratingsTable, "derived", (table) => table.integer("derived").notNullable().defaultTo(0));
+  // Versão 2.8.0: quem importou a nota em nome da pessoa.
+  await ensureColumn(ratingsTable, "imported_by", (table) => table.text("imported_by").notNullable().defaultTo(""));
 
   await initializeEpisodes();
   await initializeReactions();

@@ -72,6 +72,10 @@ enum TitleError {
   TITLE_ERROR_BACKUP_NOT_EMPTY = 46;
   TITLE_ERROR_BACKUP_FILE_NOT_FOUND = 47;
   TITLE_ERROR_BACKUP_FILE_INVALID = 48;
+  // Importar notas em nome de outra pessoa (versão 2.8.0).
+  TITLE_ERROR_IMPORT_NOT_MEMBER = 49;
+  // O Root não devolveu a lista de membros: sem conferir quem é, nada é gravado.
+  TITLE_ERROR_MEMBERS_UNAVAILABLE = 50;
 }
 
 // Nota normal: score de 0 a 10, de meio em meio ponto.
@@ -114,6 +118,8 @@ message Rating {
   // Nota geral calculada pelo servidor: a média das notas de temporada da pessoa. Não dá para editar nem apagar; some quando
   // a última nota de temporada some.
   bool derived = 8;
+  // Quem importou esta nota em nome da pessoa (um admin). Vazio = a própria pessoa salvou; volta a ficar vazio quando ela edita.
+  string imported_by = 9;
 }
 
 message Title {
@@ -446,6 +452,42 @@ message TitleDeletedEvent {
   uint32 id = 1;
 }
 
+// ---------- Importar notas em nome de outra pessoa (versão 2.8.0) ----------
+// Só admins. O servidor confere que quem pede é admin e que o dono da nota é membro da comunidade.
+
+message MemberListRequest {
+}
+
+message Member {
+  string user_id = 1;
+  // Apelido na comunidade (pode vir vazio: a tela busca o nome do perfil).
+  string nickname = 2;
+}
+
+message MemberListResponse {
+  repeated Member members = 1;
+}
+
+message RateForRequest {
+  uint32 title_id = 1;
+  // Dono da nota.
+  string user_id = 2;
+  double score = 3;
+  string comment = 4;
+  RatingTier tier = 5;
+  bool spoiler = 6;
+  // Sem isto, a nota que a pessoa já tem neste título é mantida.
+  bool overwrite = 7;
+  // Quando a nota foi dada, em milissegundos (0 = não se sabe). Vem do arquivo, para não parecer que a nota é de hoje.
+  double rated_at = 8;
+}
+
+message RateForResponse {
+  Title title = 1;
+  // A pessoa já tinha nota e ela foi mantida: nada mudou.
+  bool kept = 2;
+}
+
 service TitleService {
   rpc Create(TitleCreateRequest) returns (TitleCreateResponse);
   rpc List(TitleListRequest) returns (TitleListResponse);
@@ -464,6 +506,8 @@ service TitleService {
   rpc ListEpisodes(EpisodeListRequest) returns (EpisodeListResponse);
   rpc RateEpisode(EpisodeRateRequest) returns (EpisodeRateResponse);
   rpc ClearEpisodeRating(EpisodeClearRatingRequest) returns (EpisodeClearRatingResponse);
+  rpc ListMembers(MemberListRequest) returns (MemberListResponse);
+  rpc RateFor(RateForRequest) returns (RateForResponse);
 
   rpc BroadcastCreated(TitleCreatedEvent) returns (rootsdk.Void);
   rpc BroadcastUpdated(TitleUpdatedEvent) returns (rootsdk.Void);

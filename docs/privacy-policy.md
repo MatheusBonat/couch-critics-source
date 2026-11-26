@@ -1,6 +1,6 @@
 # Couch Critics: Privacy Policy
 
-Last updated: November 5, 2026
+Last updated: November 26, 2026
 
 Couch Critics is a free, independent Root App that lets the members of a community rate movies, series, games, books, anime and songs, and plan movie or game nights together. Português logo abaixo.
 
@@ -9,6 +9,7 @@ Couch Critics is a free, independent Root App that lets the members of a communi
 Couch Critics stores, in the database of the community where it is installed (hosted by the Root platform):
 
 - the scores and comments that members write, and the emoji reactions they give to other people's ratings;
+- when an app admin imports ratings in a member's name (for example from a spreadsheet the member kept before), the rating is saved as that member's, together with the Root user ID of the admin who imported it. It is shown as "imported by" that admin, and the member can edit or delete it like any other rating;
 - who added each title, and the "want to watch / watching / watched" status each member sets;
 - the nights that members plan: name, date and time, the title options, each member's vote and each member's attendance answer (going, maybe or not going);
 - a copy of the cover images of the titles, downloaded from the services below (it holds no personal data);
@@ -25,7 +26,7 @@ Only the community where the app is installed, and the Root platform that hosts 
 
 To search for titles, the app's server sends the search text and title IDs to TMDB, OMDb and IGDB (through Twitch). These services have their own privacy policies. If the admins turn on the optional categories, the server also sends the search text and title IDs to Open Library (books), AniList (anime, including the episode list) and MusicBrainz (songs). Covers are downloaded by the app's server from the image servers of these services and kept in the community's database, so members' devices get them from the app and do not contact the image servers. If the server cannot get a cover, a member's device may try the image server directly, which can then see that device's IP address.
 
-When a member imports a spreadsheet of ratings, the file is read on that member's own device; only the ratings the member confirms are sent to the app.
+When someone imports a spreadsheet of ratings, the file is read on that person's own device; only the ratings they confirm are sent to the app. A member can only import their own ratings; app admins can also import other members' ratings. So that an admin can choose whose ratings they are importing, the app asks Root for the community's member list (user IDs and nicknames) when an admin opens the import screen, and checks it again when saving. The list is not stored.
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 
@@ -59,7 +60,7 @@ Root user: MalphasW (send a message on Root).
 
 # Couch Critics: Política de Privacidade
 
-Última atualização: 5 de novembro de 2026
+Última atualização: 26 de novembro de 2026
 
 O Couch Critics é um app gratuito e independente do Root em que os membros de uma comunidade dão nota a filmes, séries, jogos, livros, animes e músicas e combinam juntos noites de filme ou jogo.
 
@@ -68,6 +69,7 @@ O Couch Critics é um app gratuito e independente do Root em que os membros de u
 O Couch Critics guarda, no banco de dados da comunidade onde está instalado (hospedado pela plataforma Root):
 
 - as notas e os comentários que os membros escrevem, e as reações com emoji que dão às notas dos outros;
+- quando um admin do app importa notas em nome de um membro (por exemplo, de uma planilha que ele já tinha), a nota é salva como sendo desse membro, junto com o ID no Root do admin que importou. Ela aparece como "importada por" esse admin, e o membro pode editar ou apagar como qualquer outra nota;
 - quem adicionou cada título e o estado "quero ver / vendo / já vi" que cada membro marca;
 - as noites que os membros combinam: nome, data e hora, as opções de título, o voto de cada membro e a resposta de presença de cada membro (vou, talvez ou não vou);
 - uma cópia das capas dos títulos, baixadas dos serviços abaixo (não contém dados pessoais);
@@ -84,7 +86,7 @@ Somente a comunidade onde o app está instalado e a plataforma Root, que o hospe
 
 Para buscar títulos, o servidor do app envia o texto da busca e os IDs dos títulos ao TMDB, ao OMDb e ao IGDB (pela Twitch). Esses serviços têm as próprias políticas de privacidade. Se os admins ligarem as categorias opcionais, o servidor também envia o texto da busca e os IDs dos títulos à Open Library (livros), à AniList (animes, inclusive a lista de episódios) e à MusicBrainz (músicas). As capas são baixadas pelo servidor do app, nos servidores de imagens desses serviços, e guardadas no banco de dados da comunidade; assim, os aparelhos dos membros recebem as capas pelo app e não acessam os servidores de imagens. Se o servidor não conseguir uma capa, o aparelho do membro pode tentar o servidor de imagens diretamente, que então pode ver o endereço IP desse aparelho.
 
-Quando um membro importa uma planilha de notas, o arquivo é lido no próprio aparelho dele; só as notas que ele confirmar são enviadas ao app.
+Quando alguém importa uma planilha de notas, o arquivo é lido no próprio aparelho dessa pessoa; só as notas que ela confirmar são enviadas ao app. Um membro só importa as próprias notas; os admins do app também podem importar as notas de outros membros. Para o admin escolher de quem são as notas, o app pede ao Root a lista de membros da comunidade (IDs e apelidos) quando um admin abre a tela de importação, e confere de novo na hora de gravar. A lista não é guardada.
 
 Este produto usa a API do TMDB, mas não é apoiado nem certificado pelo TMDB.
 
